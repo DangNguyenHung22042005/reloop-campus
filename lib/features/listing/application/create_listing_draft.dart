@@ -11,6 +11,19 @@ class CreateListingDraft {
   String location = 'Thư viện trung tâm';
   final Set<String> availability = {'08:00 – 10:00'};
 
+  void loadFrom(Listing listing) {
+    mode = listing.exchangeModes.first;
+    category = listing.category;
+    imagePaths
+      ..clear()
+      ..addAll(listing.imageUrls);
+    title = listing.title;
+    price = listing.price;
+    condition = listing.condition;
+    description = listing.description;
+    location = listing.location;
+  }
+
   String get conditionLabel => switch (condition) {
     ItemCondition.newItem => 'Mới',
     ItemCondition.likeNew => 'Như mới',
