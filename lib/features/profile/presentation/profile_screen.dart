@@ -6,11 +6,20 @@ import '../../auth/presentation/login_screen.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/presentation/saved_listings_screen.dart';
 import '../../listing/presentation/my_listings_screen.dart';
+import '../../messaging/application/messaging_store.dart';
+import '../../safety/application/report_store.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, required this.store});
+  const ProfileScreen({
+    super.key,
+    required this.store,
+    required this.messagingStore,
+    required this.reportStore,
+  });
 
   final MarketplaceStore store;
+  final MessagingStore messagingStore;
+  final ReportStore reportStore;
 
   void _logout(BuildContext context) {
     Navigator.of(context).pushAndRemoveUntil(
@@ -112,7 +121,11 @@ class ProfileScreen extends StatelessWidget {
             color: AppColors.red,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => SavedListingsScreen(store: store),
+                builder: (_) => SavedListingsScreen(
+                  store: store,
+                  messagingStore: messagingStore,
+                  reportStore: reportStore,
+                ),
               ),
             ),
           ),

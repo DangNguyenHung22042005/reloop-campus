@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
 import '../../../core/widgets/ui_helpers.dart';
+import '../../messaging/application/messaging_store.dart';
+import '../../messaging/presentation/conversation_screen.dart';
+import '../../safety/application/report_store.dart';
+import '../../safety/domain/report_models.dart';
+import '../../safety/presentation/report_screen.dart';
 import '../application/marketplace_store.dart';
 import '../domain/marketplace_models.dart';
 import 'condition_details_screen.dart';
@@ -14,10 +19,14 @@ class ItemDetailScreen extends StatefulWidget {
     super.key,
     required this.listing,
     required this.store,
+    this.messagingStore,
+    this.reportStore,
   });
 
   final Listing listing;
   final MarketplaceStore store;
+  final MessagingStore? messagingStore;
+  final ReportStore? reportStore;
 
   @override
   State<ItemDetailScreen> createState() => _ItemDetailScreenState();
@@ -75,14 +84,52 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 title: const Text('Báo cáo tin đăng'),
                 onTap: () {
                   Navigator.pop(context);
-                  DemoNotice.show(
-                    this.context,
-                    'Báo cáo sẽ được xử lý ở module an toàn',
+                  final reportStore = widget.reportStore;
+                  if (reportStore == null) {
+                    DemoNotice.show(this.context);
+                    return;
+                  }
+                  Navigator.of(this.context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReportScreen(
+                        store: reportStore,
+                        targetType: ReportTargetType.listing,
+                        targetId: widget.listing.id,
+                        targetLabel: widget.listing.title,
+                      ),
+                    ),
                   );
                 },
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _openConversation() {
+    final messagingStore = widget.messagingStore;
+    final reportStore = widget.reportStore;
+    if (messagingStore == null || reportStore == null) {
+      DemoNotice.show(context);
+      return;
+    }
+    final conversation = messagingStore.openOrCreateForListing(widget.listing);
+    if (conversation == null) {
+      DemoNotice.show(
+        context,
+        'Bạn không thể nhắn tin cho tin đăng của chính mình.',
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ConversationScreen(
+          conversationId: conversation.id,
+          messagingStore: messagingStore,
+          marketplaceStore: widget.store,
+          reportStore: reportStore,
         ),
       ),
     );
@@ -330,6 +377,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                 builder: (_) => SellerProfileScreen(
                                   seller: listing.seller,
                                   store: widget.store,
+                                  messagingStore: widget.messagingStore,
+                                  reportStore: widget.reportStore,
                                 ),
                               ),
                             ),
@@ -416,10 +465,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => DemoNotice.show(
-                    context,
-                    'Chat với người bán sẽ được triển khai ở module giao dịch',
-                  ),
+                  onPressed: _openConversation,
                   icon: const Icon(Icons.chat_bubble_outline_rounded),
                   label: const Text('Nhắn tin cho người bán'),
                 ),

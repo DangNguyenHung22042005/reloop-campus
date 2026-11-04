@@ -2,22 +2,37 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ui_helpers.dart';
+import '../../messaging/application/messaging_store.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/domain/marketplace_models.dart';
 import '../../marketplace/presentation/item_detail_screen.dart';
 import '../../marketplace/presentation/saved_listings_screen.dart';
 import '../../marketplace/presentation/widgets/listing_cards.dart';
+import '../../safety/application/report_store.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.store, required this.onSearchTap});
+  const HomeScreen({
+    super.key,
+    required this.store,
+    required this.messagingStore,
+    required this.reportStore,
+    required this.onSearchTap,
+  });
 
   final MarketplaceStore store;
+  final MessagingStore messagingStore;
+  final ReportStore reportStore;
   final VoidCallback onSearchTap;
 
   void _openDetail(BuildContext context, Listing listing) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ItemDetailScreen(listing: listing, store: store),
+        builder: (_) => ItemDetailScreen(
+          listing: listing,
+          store: store,
+          messagingStore: messagingStore,
+          reportStore: reportStore,
+        ),
       ),
     );
   }
@@ -70,7 +85,11 @@ class HomeScreen extends StatelessWidget {
                       tooltip: 'Đã lưu',
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => SavedListingsScreen(store: store),
+                          builder: (_) => SavedListingsScreen(
+                            store: store,
+                            messagingStore: messagingStore,
+                            reportStore: reportStore,
+                          ),
                         ),
                       ),
                       icon: const Icon(

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ui_helpers.dart';
+import '../../messaging/application/messaging_store.dart';
+import '../../safety/application/report_store.dart';
 import '../application/marketplace_store.dart';
 import '../domain/marketplace_models.dart';
 import 'item_detail_screen.dart';
@@ -12,10 +14,14 @@ class SellerProfileScreen extends StatelessWidget {
     super.key,
     required this.seller,
     required this.store,
+    this.messagingStore,
+    this.reportStore,
   });
 
   final Seller seller;
   final MarketplaceStore store;
+  final MessagingStore? messagingStore;
+  final ReportStore? reportStore;
 
   @override
   Widget build(BuildContext context) {
@@ -207,8 +213,12 @@ class SellerProfileScreen extends StatelessWidget {
                   store: store,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) =>
-                          ItemDetailScreen(listing: listing, store: store),
+                      builder: (_) => ItemDetailScreen(
+                        listing: listing,
+                        store: store,
+                        messagingStore: messagingStore,
+                        reportStore: reportStore,
+                      ),
                     ),
                   ),
                 );
