@@ -1,3 +1,4 @@
+import '../safety/data/firebase_report_repository.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -28,7 +29,9 @@ class _MainShellState extends State<MainShell> {
   late final MessagingStore _messagingStore = MessagingStore(
     MockMessagingRepository(),
   );
-  late final ReportStore _reportStore = ReportStore();
+  late final ReportStore _reportStore = ReportStore(
+    repository: FirebaseReportRepository(),
+  );
 
   late final List<Widget> _pages = [
     HomeScreen(

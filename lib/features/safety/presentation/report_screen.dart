@@ -30,6 +30,7 @@ class _ReportScreenState extends State<ReportScreen> {
   final _picker = ImagePicker();
   final List<String> _attachments = [];
   ReportReason? _reason;
+  bool _sending = false;
 
   List<ReportReason> get _reasons => switch (widget.targetType) {
     ReportTargetType.listing => const [
@@ -81,7 +82,8 @@ class _ReportScreenState extends State<ReportScreen> {
     setState(() => _attachments.addAll(files.map((file) => file.path)));
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_sending) return;
     if (_reason == null) {
       _message('Hãy chọn lý do báo cáo.');
       return;
@@ -91,13 +93,23 @@ class _ReportScreenState extends State<ReportScreen> {
       _message('Hãy mô tả rõ hơn lý do báo cáo.');
       return;
     }
-    widget.store.submit(
-      targetType: widget.targetType,
-      targetId: widget.targetId,
-      reason: _reason!,
-      details: _detailsController.text,
-      attachmentPaths: _attachments,
-    );
+    setState(() => _sending = true);
+    try {
+      await widget.store.submit(
+        targetType: widget.targetType,
+        targetId: widget.targetId,
+        reason: _reason!,
+        details: _detailsController.text,
+        attachmentPaths: _attachments,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _sending = false);
+        _message('Chưa gửi được. Kiểm tra mạng rồi thử lại.');
+      }
+      return;
+    }
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (successContext) => ReportSuccessScreen(
@@ -189,9 +201,15 @@ class _ReportScreenState extends State<ReportScreen> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: _pickAttachments,
+                      onPressed: widget.store.supportsAttachments
+                          ? _pickAttachments
+                          : null,
                       icon: const Icon(Icons.add_photo_alternate_outlined),
-                      label: const Text('Thêm ảnh'),
+                      label: Text(
+                        widget.store.supportsAttachments
+                            ? 'Thêm ảnh'
+                            : 'Demo: chỉ văn bản',
+                      ),
                     ),
                   ],
                 ),
@@ -259,8 +277,8 @@ class _ReportScreenState extends State<ReportScreen> {
             padding: const EdgeInsets.fromLTRB(22, 10, 22, 18),
             child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppColors.red),
-              onPressed: _submit,
-              child: const Text('Gửi báo cáo'),
+              onPressed: _sending ? null : _submit,
+              child: Text(_sending ? 'Đang gửi...' : 'Gửi báo cáo'),
             ),
           ),
         ],
