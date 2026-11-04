@@ -1,0 +1,354 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../safety/application/report_store.dart';
+import '../../safety/domain/report_models.dart';
+import '../../safety/presentation/report_screen.dart';
+import '../application/messaging_store.dart';
+import '../domain/messaging_models.dart';
+
+class ConversationSafetyScreen extends StatefulWidget {
+  const ConversationSafetyScreen({
+    super.key,
+    required this.conversationId,
+    required this.messagingStore,
+    required this.reportStore,
+  });
+
+  final String conversationId;
+  final MessagingStore messagingStore;
+  final ReportStore reportStore;
+
+  @override
+  State<ConversationSafetyScreen> createState() =>
+      _ConversationSafetyScreenState();
+}
+
+class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
+  final Set<ReportReason> _quickReasons = {ReportReason.scam};
+
+  void _openReport(Conversation conversation) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReportScreen(
+          store: widget.reportStore,
+          targetType: ReportTargetType.conversation,
+          targetId: conversation.id,
+          targetLabel:
+              'Cuộc trò chuyện với ${conversation.participant.displayName}',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleBlock(Conversation conversation) async {
+    if (!conversation.isBlocked) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          icon: const Icon(Icons.block_rounded, color: AppColors.red),
+          title: Text('Chặn ${conversation.participant.displayName}?'),
+          content: const Text(
+            'Hai bên sẽ không thể tiếp tục nhắn tin trong cuộc trò chuyện này.',
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Chặn'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    widget.messagingStore.toggleBlocked(conversation.id);
+  }
+
+  void _submitQuickReport(Conversation conversation) {
+    final reason = _quickReasons.isEmpty
+        ? ReportReason.unsafeBehavior
+        : _quickReasons.first;
+    widget.reportStore.submit(
+      targetType: ReportTargetType.user,
+      targetId: conversation.participant.id,
+      reason: reason,
+      details: 'Báo cáo nhanh từ màn an toàn cuộc trò chuyện.',
+      attachmentPaths: const [],
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Đã gửi báo cáo nhanh.')));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: AnimatedBuilder(
+        animation: widget.messagingStore,
+        builder: (_, _) {
+          final conversation = widget.messagingStore.conversationById(
+            widget.conversationId,
+          );
+          if (conversation == null) return const SizedBox.shrink();
+          final participant = conversation.participant;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 18, 8),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 20,
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        'An toàn cuộc trò chuyện',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 28,
+                            backgroundColor: AppColors.blueSoft,
+                            child: Text(
+                              participant.initials,
+                              style: const TextStyle(
+                                color: AppColors.blue,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  participant.displayName,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                const SizedBox(height: 7),
+                                if (participant.verified)
+                                  const _VerifiedBadge(),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '${participant.rating.toStringAsFixed(1)} ★',
+                            style: const TextStyle(
+                              color: AppColors.amber,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    Text(
+                      'Công cụ an toàn',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 14),
+                    _SafetyAction(
+                      icon: conversation.isBlocked
+                          ? Icons.lock_open_rounded
+                          : Icons.block_rounded,
+                      color: AppColors.red,
+                      title: conversation.isBlocked
+                          ? 'Bỏ chặn ${participant.displayName}'
+                          : 'Chặn ${participant.displayName}',
+                      subtitle: conversation.isBlocked
+                          ? 'Cho phép hai bên nhắn tin trở lại'
+                          : 'Không thể nhắn tin hoặc xem hồ sơ của nhau',
+                      onTap: () => _toggleBlock(conversation),
+                    ),
+                    const SizedBox(height: 12),
+                    _SafetyAction(
+                      icon: Icons.outlined_flag_rounded,
+                      color: AppColors.amber,
+                      title: 'Báo cáo người dùng',
+                      subtitle: 'Gửi nội dung cuộc trò chuyện để xem xét',
+                      onTap: () => _openReport(conversation),
+                    ),
+                    const SizedBox(height: 28),
+                    Text(
+                      'Lý do báo cáo nhanh',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 10),
+                    ...[
+                      ReportReason.scam,
+                      ReportReason.harassment,
+                      ReportReason.missedMeeting,
+                      ReportReason.unsafeBehavior,
+                    ].map(
+                      (reason) => CheckboxListTile(
+                        value: _quickReasons.contains(reason),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        activeColor: AppColors.red,
+                        title: Text(
+                          reason.label,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        onChanged: (_) => setState(() {
+                          if (!_quickReasons.add(reason)) {
+                            _quickReasons.remove(reason);
+                          }
+                        }),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.blueSoft,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.shield_outlined, color: AppColors.blue),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Trong trường hợp khẩn cấp, hãy liên hệ bảo vệ trường.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 10, 22, 18),
+                child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+                  onPressed: () => _submitQuickReport(conversation),
+                  child: const Text('Gửi báo cáo nhanh'),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _VerifiedBadge extends StatelessWidget {
+  const _VerifiedBadge();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: AppColors.greenSoft,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: const Text(
+      'Đã xác minh',
+      style: TextStyle(
+        fontSize: 9,
+        color: AppColors.green,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
+}
+
+class _SafetyAction extends StatelessWidget {
+  const _SafetyAction({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(18),
+    child: Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color == AppColors.red ? const Color(0xFFFFE7E7) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: color == AppColors.red
+              ? const Color(0xFFFFCACA)
+              : AppColors.line,
+        ),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: color.withValues(alpha: .12),
+            foregroundColor: color,
+            child: Icon(icon),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(fontWeight: FontWeight.w800, color: color),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 10, color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+        ],
+      ),
+    ),
+  );
+}

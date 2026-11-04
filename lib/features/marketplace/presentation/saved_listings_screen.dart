@@ -1,14 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../messaging/application/messaging_store.dart';
+import '../../safety/application/report_store.dart';
 import '../application/marketplace_store.dart';
 import 'item_detail_screen.dart';
 import 'widgets/listing_cards.dart';
 
 class SavedListingsScreen extends StatelessWidget {
-  const SavedListingsScreen({super.key, required this.store});
+  const SavedListingsScreen({
+    super.key,
+    required this.store,
+    required this.messagingStore,
+    required this.reportStore,
+  });
 
   final MarketplaceStore store;
+  final MessagingStore messagingStore;
+  final ReportStore reportStore;
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +94,8 @@ class SavedListingsScreen extends StatelessWidget {
                               builder: (_) => ItemDetailScreen(
                                 listing: listing,
                                 store: store,
+                                messagingStore: messagingStore,
+                                reportStore: reportStore,
                               ),
                             ),
                           ),

@@ -1,15 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../messaging/application/messaging_store.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/domain/marketplace_models.dart';
 import '../../marketplace/presentation/item_detail_screen.dart';
 import '../../marketplace/presentation/widgets/listing_cards.dart';
+import '../../safety/application/report_store.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.store});
+  const SearchScreen({
+    super.key,
+    required this.store,
+    required this.messagingStore,
+    required this.reportStore,
+  });
 
   final MarketplaceStore store;
+  final MessagingStore messagingStore;
+  final ReportStore reportStore;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -221,6 +230,8 @@ class _SearchScreenState extends State<SearchScreen> {
                                 builder: (_) => ItemDetailScreen(
                                   listing: listing,
                                   store: widget.store,
+                                  messagingStore: widget.messagingStore,
+                                  reportStore: widget.reportStore,
                                 ),
                               ),
                             ),

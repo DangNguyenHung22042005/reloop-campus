@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../chat/presentation/chat_list_screen.dart';
 import '../home/presentation/home_screen.dart';
 import '../listing/presentation/create_listing_screen.dart';
 import '../marketplace/application/marketplace_store.dart';
 import '../marketplace/data/mock_listing_repository.dart';
+import '../messaging/application/messaging_store.dart';
+import '../messaging/data/mock_messaging_repository.dart';
+import '../messaging/presentation/conversation_list_screen.dart';
 import '../profile/presentation/profile_screen.dart';
+import '../safety/application/report_store.dart';
 import '../search/presentation/search_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -22,24 +25,44 @@ class _MainShellState extends State<MainShell> {
   late final MarketplaceStore _marketplaceStore = MarketplaceStore(
     MockListingRepository(),
   );
+  late final MessagingStore _messagingStore = MessagingStore(
+    MockMessagingRepository(),
+  );
+  late final ReportStore _reportStore = ReportStore();
 
   late final List<Widget> _pages = [
     HomeScreen(
       store: _marketplaceStore,
+      messagingStore: _messagingStore,
+      reportStore: _reportStore,
       onSearchTap: () {
         _marketplaceStore.setCategory('Tất cả');
         setState(() => _currentIndex = 1);
       },
     ),
-    SearchScreen(store: _marketplaceStore),
+    SearchScreen(
+      store: _marketplaceStore,
+      messagingStore: _messagingStore,
+      reportStore: _reportStore,
+    ),
     CreateListingScreen(store: _marketplaceStore),
-    const ChatListScreen(),
-    ProfileScreen(store: _marketplaceStore),
+    ConversationListScreen(
+      messagingStore: _messagingStore,
+      marketplaceStore: _marketplaceStore,
+      reportStore: _reportStore,
+    ),
+    ProfileScreen(
+      store: _marketplaceStore,
+      messagingStore: _messagingStore,
+      reportStore: _reportStore,
+    ),
   ];
 
   @override
   void dispose() {
     _marketplaceStore.dispose();
+    _messagingStore.dispose();
+    _reportStore.dispose();
     super.dispose();
   }
 
