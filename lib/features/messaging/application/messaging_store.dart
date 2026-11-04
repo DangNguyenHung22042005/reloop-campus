@@ -19,6 +19,9 @@ class MessagingStore extends ChangeNotifier {
   String _query = '';
   ConversationFilter _filter = ConversationFilter.all;
 
+  List<Conversation> get blockedConversations =>
+      List.unmodifiable(_conversations.where((c) => c.isBlocked));
+
   String get query => _query;
   ConversationFilter get filter => _filter;
   int get totalUnread => _conversations.fold(

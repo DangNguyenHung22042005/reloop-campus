@@ -26,3 +26,6 @@ Có kiểm thử riêng về lưu/khôi phục theo tài khoản, validation, lu
 
 ## Đối chiếu Figma 05/11/2026
 Đã xem trực tiếp frame 93-edit-profile (18:8323) và 95-notification-settings. Chỉnh hồ sơ theo avatar giữa màn, nhãn nhỏ, trường nền trắng và nút Lưu trên thanh đầu; thông báo chia hai nhóm với 7 công tắc và lưu tùy chọn. Các màn khác chưa đối chiếu lại.
+
+## Tiếp nối nhóm 96–100
+Đối chiếu trực tiếp 96-privacy-settings và 99-help-center; tham khảo 98-blocked-users, 100-contact-support hiển thị cạnh frame. Đã thêm màn quyền riêng tư (tùy chọn demo lưu theo UID trên máy), xem/sao chép dữ liệu cục bộ, danh sách chặn lấy từ MessagingStore không phụ thuộc filter tìm kiếm chat, bỏ chặn có xác nhận, trung tâm trợ giúp tìm kiếm/lọc chủ đề/FAQ và form liên hệ hỗ trợ có validation lưu yêu cầu demo. Chưa gửi ticket thật, chưa có file đính kèm, chưa xóa tài khoản hoặc áp dụng quyền riêng tư lên backend. Chưa triển khai lại frame 97-password-security.

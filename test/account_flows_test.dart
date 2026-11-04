@@ -1,3 +1,4 @@
+import 'package:reloop_campus/features/account/presentation/settings_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +18,12 @@ void main() {
       final store = AccountStore();
       await store.load('alice');
       store.name = 'Alice';
+      store.privacy['school'] = false;
+      store.supportRequests.add({
+        'topic': 'Tài khoản',
+        'details': 'Yêu cầu thử nghiệm',
+        'createdAt': '2026-11-05',
+      });
       store.appointments.add(
         DemoAppointment(
           id: '1',
@@ -36,6 +43,8 @@ void main() {
       expect(store.appointments, isEmpty);
       await store.load('alice');
       expect(store.name, 'Alice');
+      expect(store.privacy['school'], false);
+      expect(store.supportRequests.single['topic'], 'Tài khoản');
       expect(store.appointments.single.title, 'Book');
     },
   );
@@ -137,6 +146,9 @@ void main() {
       const HelpScreen(),
       const AppointmentHistoryScreen(),
       const NotificationsScreen(),
+      const PrivacySettingsScreen(),
+      const HelpCenterScreen(),
+      const ContactSupportScreen(),
     ]) {
       await tester.pumpWidget(
         MaterialApp(

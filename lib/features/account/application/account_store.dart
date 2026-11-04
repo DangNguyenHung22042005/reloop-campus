@@ -58,6 +58,8 @@ class AccountStore extends ChangeNotifier {
       news = false,
       readNotifications = false;
   String avatarPath = '';
+  final Map<String, bool> privacy = {};
+  final List<Map<String, String>> supportRequests = [];
   final Map<String, bool> extraNotifications = {};
   bool verificationRequested = false;
   final List<DemoAppointment> appointments = [];
@@ -73,6 +75,16 @@ class AccountStore extends ChangeNotifier {
     dorm = j['dorm'] ?? '';
     bio = j['bio'] ?? '';
     avatarPath = j['avatarPath'] ?? '';
+    privacy
+      ..clear()
+      ..addAll(Map<String, bool>.from(j['privacy'] ?? {}));
+    supportRequests
+      ..clear()
+      ..addAll(
+        (j['supportRequests'] as List? ?? []).map(
+          (v) => Map<String, String>.from(v),
+        ),
+      );
     extraNotifications
       ..clear()
       ..addAll(Map<String, bool>.from(j['extraNotifications'] ?? {}));
@@ -98,6 +110,8 @@ class AccountStore extends ChangeNotifier {
       'dorm': dorm,
       'bio': bio,
       'avatarPath': avatarPath,
+      'privacy': privacy,
+      'supportRequests': supportRequests,
       'extraNotifications': extraNotifications,
       'messages': messages,
       'reminders': reminders,

@@ -1,3 +1,4 @@
+import '../../account/presentation/settings_screens.dart';
 import '../../account/application/account_store.dart';
 import '../../account/presentation/account_screens.dart';
 import '../../account/presentation/appointment_screens.dart';
@@ -197,9 +198,25 @@ class ProfileScreen extends StatelessWidget {
               color: AppColors.blue,
             ),
             _ProfileRow(
+              icon: Icons.lock_outline,
+              title: 'Quyền riêng tư',
+              color: AppColors.blue,
+              onTap: () =>
+                  openAccountPage(context, const PrivacySettingsScreen()),
+            ),
+            _ProfileRow(
+              icon: Icons.block_outlined,
+              title: 'Tài khoản đã chặn',
+              color: AppColors.red,
+              onTap: () => openAccountPage(
+                context,
+                BlockedUsersScreen(store: messagingStore),
+              ),
+            ),
+            _ProfileRow(
               icon: Icons.more_horiz_rounded,
               title: 'Trợ giúp & điều khoản',
-              onTap: () => openAccountPage(context, const HelpScreen()),
+              onTap: () => openAccountPage(context, const HelpCenterScreen()),
               color: AppColors.blue,
             ),
             _ProfileRow(
