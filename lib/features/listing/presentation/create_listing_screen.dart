@@ -11,9 +11,14 @@ import '../application/create_listing_draft.dart';
 import 'my_listings_screen.dart';
 
 class CreateListingScreen extends StatefulWidget {
-  const CreateListingScreen({super.key, required this.store});
+  const CreateListingScreen({
+    super.key,
+    required this.store,
+    this.listingToEdit,
+  });
 
   final MarketplaceStore store;
+  final Listing? listingToEdit;
 
   @override
   State<CreateListingScreen> createState() => _CreateListingScreenState();
@@ -31,6 +36,19 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   int _step = 0;
   Listing? _publishedListing;
 
+  bool get _isEditing => widget.listingToEdit != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final listing = widget.listingToEdit;
+    if (listing == null) return;
+    _draft.loadFrom(listing);
+    _titleController.text = listing.title;
+    _priceController.text = listing.price?.toString() ?? '';
+    _descriptionController.text = listing.description;
+  }
+
   @override
   void dispose() {
     _titleController.dispose();
@@ -47,7 +65,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   void _back() {
     FocusScope.of(context).unfocus();
-    if (_step > 0) setState(() => _step--);
+    if (_step > 0) {
+      setState(() => _step--);
+    } else if (_isEditing) {
+      Navigator.of(context).pop();
+    }
   }
 
   void _next() {
@@ -148,22 +170,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
   }
 
-  Listing _buildListing() => Listing(
-    id: 'user-${DateTime.now().microsecondsSinceEpoch}',
-    title: _draft.title,
-    description: _draft.description,
-    imageUrls: List.unmodifiable(_draft.imagePaths),
-    price: _draft.price,
-    category: _draft.category,
-    condition: _draft.condition,
-    conditionLabel: _draft.conditionLabel,
-    exchangeModes: [_draft.mode],
-    distanceKm: _draft.location == 'Thư viện trung tâm' ? .4 : .2,
-    location: _draft.location,
-    seller: widget.store.currentSeller,
-    createdAt: DateTime.now(),
-    featured: true,
-    conditionDetail: ListingConditionDetail(
+  Listing _buildListing() {
+    final conditionDetail = ListingConditionDetail(
       functionality: _draft.condition == ItemCondition.used
           ? 'Hoạt động ổn định'
           : 'Hoạt động bình thường',
@@ -171,12 +179,50 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       accessories: 'Theo mô tả của người đăng',
       cleanliness: 'Đã vệ sinh trước khi đăng',
       score: _draft.condition == ItemCondition.newItem ? 5 : 4,
-    ),
-  );
+    );
+    final existing = widget.listingToEdit;
+    if (existing != null) {
+      return existing.copyWith(
+        title: _draft.title,
+        description: _draft.description,
+        imageUrls: List.unmodifiable(_draft.imagePaths),
+        price: _draft.price,
+        clearPrice: !_draft.needsPrice,
+        category: _draft.category,
+        condition: _draft.condition,
+        conditionLabel: _draft.conditionLabel,
+        exchangeModes: [_draft.mode],
+        distanceKm: _draft.location == 'Thư viện trung tâm' ? .4 : .2,
+        location: _draft.location,
+        conditionDetail: conditionDetail,
+      );
+    }
+    return Listing(
+      id: 'user-${DateTime.now().microsecondsSinceEpoch}',
+      title: _draft.title,
+      description: _draft.description,
+      imageUrls: List.unmodifiable(_draft.imagePaths),
+      price: _draft.price,
+      category: _draft.category,
+      condition: _draft.condition,
+      conditionLabel: _draft.conditionLabel,
+      exchangeModes: [_draft.mode],
+      distanceKm: _draft.location == 'Thư viện trung tâm' ? .4 : .2,
+      location: _draft.location,
+      seller: widget.store.currentSeller,
+      createdAt: DateTime.now(),
+      featured: true,
+      conditionDetail: conditionDetail,
+    );
+  }
 
-  void _publish() {
+  void _save() {
     final listing = _buildListing();
-    widget.store.publishListing(listing);
+    if (_isEditing) {
+      widget.store.updateListing(listing);
+    } else {
+      widget.store.publishListing(listing);
+    }
     setState(() => _publishedListing = listing);
   }
 
@@ -203,15 +249,23 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       return _PublishedView(
         listing: _publishedListing!,
         store: widget.store,
-        onManage: _openMyListings,
+        isEditing: _isEditing,
+        onManage: _isEditing
+            ? () => Navigator.of(context).pop()
+            : _openMyListings,
         onCreateAnother: _startAgain,
       );
     }
     if (_step == 7) {
-      return _PreviewView(draft: _draft, onBack: _back, onPublish: _publish);
+      return _PreviewView(
+        draft: _draft,
+        isEditing: _isEditing,
+        onBack: _back,
+        onPublish: _save,
+      );
     }
     final titles = [
-      'Tạo tin đăng',
+      _isEditing ? 'Chỉnh sửa tin' : 'Tạo tin đăng',
       'Danh mục',
       'Thêm hình ảnh',
       'Thông tin món đồ',
@@ -226,8 +280,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
           _FlowHeader(
             title: titles[_step],
             step: _step + 1,
-            onBack: _step == 0 ? null : _back,
-            trailing: _step == 0
+            onBack: _step == 0 && !_isEditing ? null : _back,
+            trailing: _step == 0 && !_isEditing
                 ? IconButton(
                     tooltip: 'Tin đăng của tôi',
                     onPressed: _openMyListings,
@@ -1209,11 +1263,13 @@ class _AvailabilityStep extends StatelessWidget {
 class _PreviewView extends StatelessWidget {
   const _PreviewView({
     required this.draft,
+    required this.isEditing,
     required this.onBack,
     required this.onPublish,
   });
 
   final CreateListingDraft draft;
+  final bool isEditing;
   final VoidCallback onBack;
   final VoidCallback onPublish;
 
@@ -1352,7 +1408,7 @@ class _PreviewView extends StatelessWidget {
           child: FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.green),
             onPressed: onPublish,
-            child: const Text('Đăng tin ngay'),
+            child: Text(isEditing ? 'Lưu thay đổi' : 'Đăng tin ngay'),
           ),
         ),
       ],
@@ -1384,14 +1440,22 @@ class _PublishedView extends StatelessWidget {
   const _PublishedView({
     required this.listing,
     required this.store,
+    required this.isEditing,
     required this.onManage,
     required this.onCreateAnother,
   });
 
   final Listing listing;
   final MarketplaceStore store;
+  final bool isEditing;
   final VoidCallback onManage;
   final VoidCallback onCreateAnother;
+
+  Color get _statusColor => switch (listing.status) {
+    ListingStatus.active => AppColors.green,
+    ListingStatus.hidden => AppColors.amber,
+    ListingStatus.sold => AppColors.muted,
+  };
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -1426,13 +1490,15 @@ class _PublishedView extends StatelessWidget {
           ),
           const SizedBox(height: 28),
           Text(
-            'Tin đăng đã được xuất bản!',
+            isEditing ? 'Đã cập nhật tin đăng!' : 'Tin đăng đã được xuất bản!',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineLarge,
           ),
           const SizedBox(height: 10),
           Text(
-            '${listing.title} đã xuất hiện trong cộng đồng\nĐại học ABC và sẵn sàng nhận đề nghị.',
+            isEditing
+                ? '${listing.title} đã được lưu với thông tin mới.'
+                : '${listing.title} đã xuất hiện trong cộng đồng\nĐại học ABC và sẵn sàng nhận đề nghị.',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 12,
@@ -1476,11 +1542,11 @@ class _PublishedView extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Align(
+                      Align(
                         alignment: Alignment.centerLeft,
                         child: _Pill(
-                          label: 'Đang hiển thị',
-                          color: AppColors.green,
+                          label: listing.statusLabel,
+                          color: _statusColor,
                         ),
                       ),
                     ],
@@ -1510,18 +1576,19 @@ class _PublishedView extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
-            child: const Text(
-              'Quản lý tin của tôi',
-              style: TextStyle(fontWeight: FontWeight.w800),
+            child: Text(
+              isEditing ? 'Quay lại quản lý' : 'Quản lý tin của tôi',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
-          TextButton(
-            onPressed: onCreateAnother,
-            child: const Text(
-              'Tạo thêm một tin khác',
-              style: TextStyle(fontWeight: FontWeight.w700),
+          if (!isEditing)
+            TextButton(
+              onPressed: onCreateAnother,
+              child: const Text(
+                'Tạo thêm một tin khác',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
-          ),
         ],
       ),
     ),

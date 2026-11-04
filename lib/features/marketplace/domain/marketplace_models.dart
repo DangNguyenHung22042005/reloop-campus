@@ -2,6 +2,8 @@ enum ExchangeMode { sell, giveAway, swap, borrow }
 
 enum ItemCondition { newItem, likeNew, good, used }
 
+enum ListingStatus { active, hidden, sold }
+
 class Seller {
   const Seller({
     required this.id,
@@ -59,6 +61,7 @@ class Listing {
     required this.createdAt,
     required this.conditionDetail,
     this.featured = false,
+    this.status = ListingStatus.active,
   });
 
   final String id;
@@ -76,6 +79,41 @@ class Listing {
   final DateTime createdAt;
   final ListingConditionDetail conditionDetail;
   final bool featured;
+  final ListingStatus status;
+
+  Listing copyWith({
+    String? title,
+    String? description,
+    List<String>? imageUrls,
+    int? price,
+    bool clearPrice = false,
+    String? category,
+    ItemCondition? condition,
+    String? conditionLabel,
+    List<ExchangeMode>? exchangeModes,
+    double? distanceKm,
+    String? location,
+    ListingConditionDetail? conditionDetail,
+    bool? featured,
+    ListingStatus? status,
+  }) => Listing(
+    id: id,
+    title: title ?? this.title,
+    description: description ?? this.description,
+    imageUrls: imageUrls ?? this.imageUrls,
+    price: clearPrice ? null : (price ?? this.price),
+    category: category ?? this.category,
+    condition: condition ?? this.condition,
+    conditionLabel: conditionLabel ?? this.conditionLabel,
+    exchangeModes: exchangeModes ?? this.exchangeModes,
+    distanceKm: distanceKm ?? this.distanceKm,
+    location: location ?? this.location,
+    seller: seller,
+    createdAt: createdAt,
+    conditionDetail: conditionDetail ?? this.conditionDetail,
+    featured: featured ?? this.featured,
+    status: status ?? this.status,
+  );
 
   String get formattedPrice {
     if (exchangeModes.contains(ExchangeMode.giveAway) && price == null) {
@@ -96,6 +134,12 @@ class Listing {
     ExchangeMode.giveAway => 'Tặng',
     ExchangeMode.swap => 'Đổi',
     ExchangeMode.borrow => 'Cho mượn',
+  };
+
+  String get statusLabel => switch (status) {
+    ListingStatus.active => 'Đang hiển thị',
+    ListingStatus.hidden => 'Đã ẩn',
+    ListingStatus.sold => 'Đã bán / trao đổi',
   };
 }
 

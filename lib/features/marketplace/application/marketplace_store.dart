@@ -19,14 +19,23 @@ class MarketplaceStore extends ChangeNotifier {
   bool _goodCondition = false;
   ListingSort _sort = ListingSort.relevant;
 
-  List<Listing> get listings => List.unmodifiable(_listings);
-  List<Listing> get featuredListings =>
-      _listings.where((listing) => listing.featured).toList(growable: false);
+  List<Listing> get listings => _listings
+      .where((listing) => listing.status == ListingStatus.active)
+      .toList(growable: false);
+  List<Listing> get featuredListings => _listings
+      .where(
+        (listing) => listing.featured && listing.status == ListingStatus.active,
+      )
+      .toList(growable: false);
   List<Listing> get myListings => _listings
       .where((listing) => listing.seller.id == currentSeller.id)
       .toList(growable: false);
   List<Listing> get savedListings => _listings
-      .where((listing) => _savedIds.contains(listing.id))
+      .where(
+        (listing) =>
+            _savedIds.contains(listing.id) &&
+            listing.status == ListingStatus.active,
+      )
       .toList(growable: false);
   List<String> get searchHistory => List.unmodifiable(_searchHistory);
   String get query => _query;
@@ -42,6 +51,7 @@ class MarketplaceStore extends ChangeNotifier {
   List<Listing> get filteredListings {
     final normalized = _query.trim().toLowerCase();
     final result = _listings.where((listing) {
+      if (listing.status != ListingStatus.active) return false;
       final matchesQuery =
           normalized.isEmpty ||
           listing.title.toLowerCase().contains(normalized) ||
@@ -140,6 +150,32 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool updateListing(Listing listing) {
+    final index = _listings.indexWhere((item) => item.id == listing.id);
+    if (index == -1 || listing.seller.id != currentSeller.id) return false;
+    _listings[index] = listing;
+    notifyListeners();
+    return true;
+  }
+
+  bool deleteListing(String listingId) {
+    final index = _listings.indexWhere(
+      (listing) =>
+          listing.id == listingId && listing.seller.id == currentSeller.id,
+    );
+    if (index == -1) return false;
+    _listings.removeAt(index);
+    _savedIds.remove(listingId);
+    notifyListeners();
+    return true;
+  }
+
+  bool changeListingStatus(String listingId, ListingStatus status) {
+    final listing = listingById(listingId);
+    if (listing == null || listing.seller.id != currentSeller.id) return false;
+    return updateListing(listing.copyWith(status: status));
+  }
+
   Listing? listingById(String id) {
     for (final listing in _listings) {
       if (listing.id == id) return listing;
@@ -148,6 +184,10 @@ class MarketplaceStore extends ChangeNotifier {
   }
 
   List<Listing> listingsBySeller(String sellerId) => _listings
-      .where((listing) => listing.seller.id == sellerId)
+      .where(
+        (listing) =>
+            listing.seller.id == sellerId &&
+            listing.status == ListingStatus.active,
+      )
       .toList(growable: false);
 }

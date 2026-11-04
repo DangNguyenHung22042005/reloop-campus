@@ -82,4 +82,49 @@ void main() {
     expect(store.myListings.first.id, 'new-listing');
     expect(store.listingById('new-listing'), same(listing));
   });
+
+  test('listing can be updated without changing its identity', () {
+    final original = store.myListings.first;
+    final updated = original.copyWith(
+      title: 'Tiêu đề đã chỉnh sửa',
+      price: 99000,
+    );
+
+    expect(store.updateListing(updated), isTrue);
+
+    expect(store.listingById(original.id)?.title, 'Tiêu đề đã chỉnh sửa');
+    expect(store.listingById(original.id)?.price, 99000);
+    expect(store.myListings.length, greaterThan(0));
+  });
+
+  test(
+    'hidden and sold listings leave discovery but remain in my listings',
+    () {
+      final listing = store.myListings.first;
+
+      expect(
+        store.changeListingStatus(listing.id, ListingStatus.hidden),
+        isTrue,
+      );
+      expect(store.listings.any((item) => item.id == listing.id), isFalse);
+      expect(
+        store.filteredListings.any((item) => item.id == listing.id),
+        isFalse,
+      );
+      expect(store.myListings.any((item) => item.id == listing.id), isTrue);
+
+      expect(store.changeListingStatus(listing.id, ListingStatus.sold), isTrue);
+      expect(store.listingById(listing.id)?.status, ListingStatus.sold);
+    },
+  );
+
+  test('listing can be deleted from all collections', () {
+    final listing = store.myListings.first;
+
+    expect(store.deleteListing(listing.id), isTrue);
+
+    expect(store.listingById(listing.id), isNull);
+    expect(store.myListings.any((item) => item.id == listing.id), isFalse);
+    expect(store.listings.any((item) => item.id == listing.id), isFalse);
+  });
 }

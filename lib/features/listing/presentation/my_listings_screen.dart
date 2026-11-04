@@ -5,100 +5,394 @@ import '../../../core/widgets/product_photo.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/domain/marketplace_models.dart';
 import '../../marketplace/presentation/item_detail_screen.dart';
+import 'create_listing_screen.dart';
 
-class MyListingsScreen extends StatelessWidget {
+class MyListingsScreen extends StatefulWidget {
   const MyListingsScreen({super.key, required this.store});
 
   final MarketplaceStore store;
 
   @override
+  State<MyListingsScreen> createState() => _MyListingsScreenState();
+}
+
+class _MyListingsScreenState extends State<MyListingsScreen> {
+  ListingStatus? _filter;
+
+  List<Listing> get _visibleListings => widget.store.myListings
+      .where((listing) => _filter == null || listing.status == _filter)
+      .toList(growable: false);
+
+  void _message(String value) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  void _openCreate() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => Scaffold(body: CreateListingScreen(store: widget.store)),
+    ),
+  );
+
+  void _openDetails(Listing listing) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ItemDetailScreen(listing: listing, store: widget.store),
+    ),
+  );
+
+  void _openEdit(Listing listing) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        body: CreateListingScreen(store: widget.store, listingToEdit: listing),
+      ),
+    ),
+  );
+
+  void _changeStatus(Listing listing, ListingStatus status) {
+    Navigator.of(context).pop();
+    widget.store.changeListingStatus(listing.id, status);
+    final message = switch (status) {
+      ListingStatus.active => 'Tin đăng đã hiển thị trở lại.',
+      ListingStatus.hidden => 'Tin đăng đã được ẩn khỏi Marketplace.',
+      ListingStatus.sold => 'Đã đánh dấu món đồ là đã bán / trao đổi.',
+    };
+    _message(message);
+  }
+
+  Future<void> _confirmDelete(Listing listing) async {
+    Navigator.of(context).pop();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(
+          Icons.delete_outline_rounded,
+          color: AppColors.red,
+          size: 34,
+        ),
+        title: const Text('Xóa tin đăng?'),
+        content: Text(
+          '“${listing.title}” sẽ bị xóa khỏi danh sách của bạn. Thao tác này không thể hoàn tác.',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Giữ lại'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Xóa tin'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    widget.store.deleteListing(listing.id);
+    _message('Đã xóa tin đăng.');
+  }
+
+  void _showActions(Listing listing) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.visibility_outlined),
+                title: const Text('Xem chi tiết'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openDetails(listing);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined, color: AppColors.blue),
+                title: const Text('Chỉnh sửa tin đăng'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openEdit(listing);
+                },
+              ),
+              if (listing.status == ListingStatus.active)
+                ListTile(
+                  leading: const Icon(
+                    Icons.visibility_off_outlined,
+                    color: AppColors.amber,
+                  ),
+                  title: const Text('Ẩn tin đăng'),
+                  subtitle: const Text('Tin sẽ không còn ở Home và Tìm kiếm'),
+                  onTap: () => _changeStatus(listing, ListingStatus.hidden),
+                )
+              else
+                ListTile(
+                  leading: const Icon(
+                    Icons.replay_rounded,
+                    color: AppColors.green,
+                  ),
+                  title: const Text('Hiển thị lại tin'),
+                  onTap: () => _changeStatus(listing, ListingStatus.active),
+                ),
+              if (listing.status != ListingStatus.sold)
+                ListTile(
+                  leading: const Icon(
+                    Icons.task_alt_rounded,
+                    color: AppColors.green,
+                  ),
+                  title: const Text('Đánh dấu đã bán / trao đổi'),
+                  onTap: () => _changeStatus(listing, ListingStatus.sold),
+                ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: AppColors.red),
+                title: const Text(
+                  'Xóa tin đăng',
+                  style: TextStyle(color: AppColors.red),
+                ),
+                onTap: () => _confirmDelete(listing),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       child: AnimatedBuilder(
-        animation: store,
-        builder: (_, _) => Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: 20,
-                    ),
-                  ),
-                  Text(
-                    'Tin đăng của tôi',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.add_rounded, color: AppColors.blue),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-                itemCount: store.myListings.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 16),
-                itemBuilder: (_, index) {
-                  final listing = store.myListings[index];
-                  return _MyListingCard(
-                    listing: listing,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            ItemDetailScreen(listing: listing, store: store),
+        animation: widget.store,
+        builder: (_, _) {
+          final listings = _visibleListings;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 20,
                       ),
                     ),
-                  );
-                },
+                    Expanded(
+                      child: Text(
+                        'Tin đăng của tôi',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tạo tin mới',
+                      onPressed: _openCreate,
+                      icon: const Icon(
+                        Icons.add_circle_outline_rounded,
+                        color: AppColors.blue,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
+              SizedBox(
+                height: 43,
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _FilterChip(
+                      label: 'Tất cả',
+                      count: widget.store.myListings.length,
+                      selected: _filter == null,
+                      onTap: () => setState(() => _filter = null),
+                    ),
+                    _FilterChip(
+                      label: 'Đang hiển thị',
+                      count: widget.store.myListings
+                          .where((item) => item.status == ListingStatus.active)
+                          .length,
+                      selected: _filter == ListingStatus.active,
+                      onTap: () =>
+                          setState(() => _filter = ListingStatus.active),
+                    ),
+                    _FilterChip(
+                      label: 'Đã ẩn',
+                      count: widget.store.myListings
+                          .where((item) => item.status == ListingStatus.hidden)
+                          .length,
+                      selected: _filter == ListingStatus.hidden,
+                      onTap: () =>
+                          setState(() => _filter = ListingStatus.hidden),
+                    ),
+                    _FilterChip(
+                      label: 'Đã bán',
+                      count: widget.store.myListings
+                          .where((item) => item.status == ListingStatus.sold)
+                          .length,
+                      selected: _filter == ListingStatus.sold,
+                      onTap: () => setState(() => _filter = ListingStatus.sold),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: listings.isEmpty
+                    ? _EmptyListings(filtered: _filter != null)
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+                        itemCount: listings.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 16),
+                        itemBuilder: (_, index) {
+                          final listing = listings[index];
+                          return _MyListingCard(
+                            listing: listing,
+                            onTap: () => _openDetails(listing),
+                            onMore: () => _showActions(listing),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      selected: selected,
+      onSelected: (_) => onTap(),
+      label: Text('$label ($count)'),
+      showCheckmark: false,
+      selectedColor: AppColors.blueSoft,
+      side: BorderSide(color: selected ? AppColors.blue : AppColors.line),
+      labelStyle: TextStyle(
+        color: selected ? AppColors.blue : AppColors.muted,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+}
+
+class _EmptyListings extends StatelessWidget {
+  const _EmptyListings({required this.filtered});
+
+  final bool filtered;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.inventory_2_outlined,
+            size: 54,
+            color: AppColors.muted,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            filtered ? 'Chưa có tin ở trạng thái này' : 'Bạn chưa có tin đăng',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Các tin đã đăng sẽ được quản lý tập trung tại đây.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ],
       ),
     ),
   );
 }
 
 class _MyListingCard extends StatelessWidget {
-  const _MyListingCard({required this.listing, required this.onTap});
+  const _MyListingCard({
+    required this.listing,
+    required this.onTap,
+    required this.onMore,
+  });
 
   final Listing listing;
   final VoidCallback onTap;
+  final VoidCallback onMore;
+
+  Color get _statusColor => switch (listing.status) {
+    ListingStatus.active => AppColors.green,
+    ListingStatus.hidden => AppColors.amber,
+    ListingStatus.sold => AppColors.muted,
+  };
+
+  IconData get _statusIcon => switch (listing.status) {
+    ListingStatus.active => Icons.visibility_outlined,
+    ListingStatus.hidden => Icons.visibility_off_outlined,
+    ListingStatus.sold => Icons.task_alt_rounded,
+  };
 
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(20),
     child: Container(
-      height: 146,
+      constraints: const BoxConstraints(minHeight: 146),
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.line),
       ),
       child: Row(
         children: [
-          ProductPhoto(
-            imageUrl: listing.imageUrls.first,
-            width: 118,
-            height: 124,
-            borderRadius: 16,
+          Opacity(
+            opacity: listing.status == ListingStatus.active ? 1 : .62,
+            child: ProductPhoto(
+              imageUrl: listing.imageUrls.first,
+              width: 118,
+              height: 124,
+              borderRadius: 16,
+            ),
           ),
           const SizedBox(width: 15),
           Expanded(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Text(
@@ -108,29 +402,47 @@ class _MyListingCard extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
-                    const Icon(
-                      Icons.more_horiz_rounded,
-                      color: AppColors.muted,
+                    InkWell(
+                      onTap: onMore,
+                      customBorder: const CircleBorder(),
+                      child: const Padding(
+                        padding: EdgeInsets.all(5),
+                        child: Icon(
+                          Icons.more_horiz_rounded,
+                          color: AppColors.muted,
+                        ),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                    horizontal: 10,
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.greenSoft,
+                    color: _statusColor.withValues(alpha: .1),
                     borderRadius: BorderRadius.circular(99),
                   ),
-                  child: const Text(
-                    'Đang hiển thị',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.green,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(_statusIcon, size: 13, color: _statusColor),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          listing.statusLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            color: _statusColor,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -143,9 +455,11 @@ class _MyListingCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
-                  'Sẵn sàng nhận đề nghị',
-                  style: TextStyle(fontSize: 10, color: AppColors.muted),
+                Text(
+                  listing.status == ListingStatus.active
+                      ? 'Sẵn sàng nhận đề nghị'
+                      : 'Chạm ••• để quản lý tin',
+                  style: const TextStyle(fontSize: 10, color: AppColors.muted),
                 ),
               ],
             ),
