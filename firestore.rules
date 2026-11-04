@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  match /users/{uid} {
+   allow read: if request.auth != null && request.auth.uid == uid;
+   allow create: if request.auth != null && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['displayName', 'university', 'createdAt'])
+    && request.resource.data.displayName is string
+    && request.resource.data.university is string
+    && request.resource.data.createdAt == request.time;
+  }
+  match /reports/{id} {
+   allow read: if request.auth != null && resource.data.reporterId == request.auth.uid;
+   allow create: if request.auth != null
+    && request.resource.data.keys().hasOnly(['reporterId','targetType','targetId','reason','details','status','createdAt'])
+    && request.resource.data.reporterId == request.auth.uid
+    && request.resource.data.targetType in ['listing','user','conversation']
+    && request.resource.data.targetId is string
+    && request.resource.data.reason in ['misleading','prohibited','scam','harassment','duplicate','missedMeeting','unsafeBehavior','other']
+    && request.resource.data.details is string && request.resource.data.details.size() <= 500
+    && request.resource.data.status == 'pending'
+    && request.resource.data.createdAt == request.time;
+  }
+ }
+}

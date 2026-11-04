@@ -1,7 +1,11 @@
+import '../../account/presentation/settings_screens.dart';
+import '../../account/application/account_store.dart';
+import '../../account/presentation/account_screens.dart';
+import '../../account/presentation/appointment_screens.dart';
+import '../../../core/firebase/firebase_session.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/ui_helpers.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/presentation/saved_listings_screen.dart';
@@ -21,7 +25,9 @@ class ProfileScreen extends StatelessWidget {
   final MessagingStore messagingStore;
   final ReportStore reportStore;
 
-  void _logout(BuildContext context) {
+  Future<void> _logout(BuildContext context) async {
+    await FirebaseSession().signOut();
+    if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
       (route) => false,
@@ -30,150 +36,207 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
-        children: [
-          Row(
-            children: [
-              Text('Hồ sơ', style: Theme.of(context).textTheme.headlineMedium),
-              const Spacer(),
-              IconButton(
-                onPressed: () => DemoNotice.show(context),
-                icon: const Icon(Icons.edit_outlined, color: AppColors.navy),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Center(
-            child: Container(
-              width: 92,
-              height: 92,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppColors.blue, AppColors.green],
+    return AnimatedBuilder(
+      animation: AccountStore.instance,
+      builder: (context, _) => SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Hồ sơ',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const Spacer(),
+                IconButton(
+                  onPressed: () =>
+                      openAccountPage(context, const PersonalInfoScreen()),
+                  icon: const Icon(Icons.edit_outlined, color: AppColors.navy),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: Container(
+                width: 92,
+                height: 92,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.blue, AppColors.green],
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  AccountStore.instance.name.trim().isEmpty
+                      ? 'R'
+                      : AccountStore.instance.name
+                            .trim()
+                            .characters
+                            .first
+                            .toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-              alignment: Alignment.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              AccountStore.instance.name,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.greenSoft,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: const Text(
+                  'Tài khoản khách',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.green,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              [
+                    AccountStore.instance.university,
+                    AccountStore.instance.dorm,
+                  ].where((v) => v.isNotEmpty).join(' · ').isEmpty
+                  ? 'Cùng trao đổi, cùng sống xanh'
+                  : [
+                      AccountStore.instance.university,
+                      AccountStore.instance.dorm,
+                    ].where((v) => v.isNotEmpty).join(' · '),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: AppColors.muted),
+            ),
+            const SizedBox(height: 28),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _Stat(
+                  value: '${AccountStore.instance.appointments.length}',
+                  label: 'Lịch hẹn demo',
+                ),
+                const _Stat(value: '—', label: 'Đánh giá'),
+                const _Stat(value: '—', label: 'CO₂ giảm'),
+              ],
+            ),
+            const SizedBox(height: 24),
+            const Divider(),
+            _ProfileRow(
+              icon: Icons.person_outline_rounded,
+              title: 'Thông tin cá nhân',
+              onTap: () => openAccountPage(context, const PersonalInfoScreen()),
+              color: AppColors.blue,
+            ),
+            _ProfileRow(
+              icon: Icons.favorite_border_rounded,
+              title: 'Đồ đã lưu',
+              color: AppColors.red,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SavedListingsScreen(
+                    store: store,
+                    messagingStore: messagingStore,
+                    reportStore: reportStore,
+                  ),
+                ),
+              ),
+            ),
+            _ProfileRow(
+              icon: Icons.inventory_2_outlined,
+              title: 'Tin đăng của tôi',
+              color: AppColors.green,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MyListingsScreen(store: store),
+                ),
+              ),
+            ),
+            _ProfileRow(
+              icon: Icons.shield_outlined,
+              title: 'Xác minh & bảo mật',
+              onTap: () => openAccountPage(context, const VerificationScreen()),
+              color: AppColors.blue,
+            ),
+            _ProfileRow(
+              icon: Icons.star_border_rounded,
+              title: 'Đánh giá của tôi',
+              onTap: () => openAccountPage(context, const ReviewsScreen()),
+              color: AppColors.blue,
+            ),
+            _ProfileRow(
+              icon: Icons.eco_outlined,
+              title: 'Huy hiệu bền vững',
+              onTap: () => openAccountPage(context, const BadgesScreen()),
+              color: AppColors.green,
+            ),
+            _ProfileRow(
+              icon: Icons.notifications_none_rounded,
+              title: 'Cài đặt thông báo',
+              onTap: () =>
+                  openAccountPage(context, const NotificationSettingsScreen()),
+              color: AppColors.blue,
+            ),
+            _ProfileRow(
+              icon: Icons.lock_outline,
+              title: 'Quyền riêng tư',
+              color: AppColors.blue,
+              onTap: () =>
+                  openAccountPage(context, const PrivacySettingsScreen()),
+            ),
+            _ProfileRow(
+              icon: Icons.block_outlined,
+              title: 'Tài khoản đã chặn',
+              color: AppColors.red,
+              onTap: () => openAccountPage(
+                context,
+                BlockedUsersScreen(store: messagingStore),
+              ),
+            ),
+            _ProfileRow(
+              icon: Icons.more_horiz_rounded,
+              title: 'Trợ giúp & điều khoản',
+              onTap: () => openAccountPage(context, const HelpCenterScreen()),
+              color: AppColors.blue,
+            ),
+            _ProfileRow(
+              icon: Icons.receipt_long_outlined,
+              title: 'Lịch sử giao dịch',
+              color: AppColors.blue,
+              onTap: () =>
+                  openAccountPage(context, const AppointmentHistoryScreen()),
+            ),
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: () => _logout(context),
+              style: TextButton.styleFrom(foregroundColor: AppColors.red),
               child: const Text(
-                'LN',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
+                'Đăng xuất',
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Linh Nguyễn',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const SizedBox(height: 8),
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
-              decoration: BoxDecoration(
-                color: AppColors.greenSoft,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: const Text(
-                'Sinh viên đã xác minh',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.green,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Đại học ABC · KTX khu A',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: AppColors.muted),
-          ),
-          const SizedBox(height: 28),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _Stat(value: '18', label: 'Giao dịch'),
-              _Stat(value: '4,9', label: 'Đánh giá'),
-              _Stat(value: '42 kg', label: 'CO₂ giảm'),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const Divider(),
-          const _ProfileRow(
-            icon: Icons.person_outline_rounded,
-            title: 'Thông tin cá nhân',
-            color: AppColors.blue,
-          ),
-          _ProfileRow(
-            icon: Icons.favorite_border_rounded,
-            title: 'Đồ đã lưu',
-            color: AppColors.red,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SavedListingsScreen(
-                  store: store,
-                  messagingStore: messagingStore,
-                  reportStore: reportStore,
-                ),
-              ),
-            ),
-          ),
-          _ProfileRow(
-            icon: Icons.inventory_2_outlined,
-            title: 'Tin đăng của tôi',
-            color: AppColors.green,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => MyListingsScreen(store: store),
-              ),
-            ),
-          ),
-          const _ProfileRow(
-            icon: Icons.shield_outlined,
-            title: 'Xác minh & bảo mật',
-            color: AppColors.blue,
-          ),
-          const _ProfileRow(
-            icon: Icons.star_border_rounded,
-            title: 'Đánh giá của tôi',
-            color: AppColors.blue,
-          ),
-          const _ProfileRow(
-            icon: Icons.eco_outlined,
-            title: 'Huy hiệu bền vững',
-            color: AppColors.green,
-          ),
-          const _ProfileRow(
-            icon: Icons.notifications_none_rounded,
-            title: 'Cài đặt thông báo',
-            color: AppColors.blue,
-          ),
-          const _ProfileRow(
-            icon: Icons.more_horiz_rounded,
-            title: 'Trợ giúp & điều khoản',
-            color: AppColors.blue,
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: () => _logout(context),
-            style: TextButton.styleFrom(foregroundColor: AppColors.red),
-            child: const Text(
-              'Đăng xuất',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -212,18 +275,18 @@ class _ProfileRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.color,
-    this.onTap,
+    required this.onTap,
   });
 
   final IconData icon;
   final String title;
   final Color color;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap ?? () => DemoNotice.show(context),
+      onTap: onTap,
       child: Container(
         height: 55,
         decoration: const BoxDecoration(

@@ -75,8 +75,8 @@ void main() {
     expect(messagingStore.conversationById(id), isNull);
   });
 
-  test('reports are retained in memory with target and attachments', () {
-    reportStore.submit(
+  test('reports are retained in memory with target and attachments', () async {
+    await reportStore.submit(
       targetType: ReportTargetType.listing,
       targetId: 'lamp-clip',
       reason: ReportReason.misleading,

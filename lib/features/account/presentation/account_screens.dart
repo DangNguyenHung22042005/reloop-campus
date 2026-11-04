@@ -1,0 +1,745 @@
+import 'package:image_picker/image_picker.dart';
+import '../../../core/widgets/product_photo.dart';
+import 'package:flutter/material.dart';
+import '../../../core/theme/app_colors.dart';
+import '../application/account_store.dart';
+import 'appointment_screens.dart';
+
+void openAccountPage(BuildContext context, Widget page) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+class AccountPage extends StatelessWidget {
+  const AccountPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.action,
+  });
+  final String title;
+  final List<Widget> children;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(title),
+      actions: action == null ? null : [action!],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 32),
+      children: children,
+    ),
+  );
+}
+
+class InfoCard extends StatelessWidget {
+  const InfoCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.text,
+    this.color = AppColors.blue,
+  });
+  final IconData icon;
+  final String title, text;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 18),
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: color, size: 32),
+        const SizedBox(height: 12),
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text(text),
+      ],
+    ),
+  );
+}
+
+class PersonalInfoScreen extends StatefulWidget {
+  const PersonalInfoScreen({super.key});
+  @override
+  State<PersonalInfoScreen> createState() => _PersonalInfoScreenState();
+}
+
+class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
+  final _form = GlobalKey<FormState>();
+  final _store = AccountStore.instance;
+  late final _name = TextEditingController(text: _store.name);
+  late final _school = TextEditingController(text: _store.university);
+  late final _dorm = TextEditingController(text: _store.dorm);
+  late final _bio = TextEditingController(text: _store.bio);
+  bool _busy = false;
+  late String _avatarPath = _store.avatarPath;
+  @override
+  void dispose() {
+    _name.dispose();
+    _school.dispose();
+    _dorm.dispose();
+    _bio.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    _store
+      ..name = _name.text.trim()
+      ..university = _school.text.trim()
+      ..dorm = _dorm.text.trim()
+      ..bio = _bio.text.trim()
+      ..avatarPath = _avatarPath;
+    try {
+      await _store.save();
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa lưu được. Hãy thử lại.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _pickAvatar() async {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+      maxWidth: 600,
+    );
+    if (image != null && mounted) setState(() => _avatarPath = image.path);
+  }
+
+  Widget _field(
+    String label,
+    TextEditingController controller,
+    IconData icon, {
+    int max = 100,
+    bool required = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: AppColors.muted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: controller,
+          maxLength: max,
+          decoration: InputDecoration(
+            counterText: '',
+            prefixIcon: Icon(icon, size: 20),
+          ),
+          validator: (v) => required && (v == null || v.trim().isEmpty)
+              ? 'Nhập tên của bạn'
+              : null,
+        ),
+      ],
+    ),
+  );
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      backgroundColor: AppColors.background,
+      title: const Text(
+        'Chỉnh sửa hồ sơ',
+        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : _save, child: const Text('Lưu')),
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(22, 8, 22, 32),
+      children: [
+        Center(
+          child: Stack(
+            children: [
+              Container(
+                width: 96,
+                height: 96,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [AppColors.blue, AppColors.green],
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: _avatarPath.isEmpty
+                    ? Text(
+                        _store.name.characters.first.toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : ClipOval(
+                        child: ProductPhoto(
+                          imageUrl: _avatarPath,
+                          width: 96,
+                          height: 96,
+                          borderRadius: 48,
+                        ),
+                      ),
+              ),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: IconButton.filled(
+                  onPressed: _pickAvatar,
+                  icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 32,
+                    height: 32,
+                  ),
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Center(
+          child: TextButton(
+            onPressed: _pickAvatar,
+            child: const Text(
+              'Thay đổi ảnh đại diện',
+              style: TextStyle(fontSize: 11),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _field(
+                'HỌ VÀ TÊN',
+                _name,
+                Icons.person_outline,
+                max: 50,
+                required: true,
+              ),
+              const Text(
+                'EMAIL TRƯỜNG',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.muted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const TextField(
+                readOnly: true,
+                decoration: InputDecoration(
+                  prefixIcon: Icon(Icons.mail_outline, size: 20),
+                  hintText: 'Tài khoản khách · chưa liên kết email',
+                ),
+              ),
+              const SizedBox(height: 18),
+              _field('TRƯỜNG ĐẠI HỌC', _school, Icons.school_outlined),
+              _field('KHU VỰC TRONG TRƯỜNG', _dorm, Icons.location_on_outlined),
+              const SizedBox(height: 8),
+              const Text(
+                'Giới thiệu ngắn',
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _bio,
+                maxLines: 3,
+                maxLength: 200,
+                decoration: const InputDecoration(
+                  hintText: 'Chia sẻ một chút về bạn và lối sống xanh',
+                ),
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _busy ? null : _save,
+                child: Text(_busy ? 'Đang lưu...' : 'Lưu thay đổi'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class NotificationSettingsScreen extends StatefulWidget {
+  const NotificationSettingsScreen({super.key});
+  @override
+  State<NotificationSettingsScreen> createState() =>
+      _NotificationSettingsScreenState();
+}
+
+class _NotificationSettingsScreenState
+    extends State<NotificationSettingsScreen> {
+  final s = AccountStore.instance;
+  late final Map<String, bool> values = {
+    'messages': s.messages,
+    'offers': s.extraNotifications['offers'] ?? true,
+    'reminders': s.reminders,
+    'completed': s.extraNotifications['completed'] ?? true,
+    'suggestions': s.extraNotifications['suggestions'] ?? true,
+    'impact': s.extraNotifications['impact'] ?? true,
+    'news': s.news,
+  };
+  bool busy = false;
+  Future<void> _save() async {
+    setState(() => busy = true);
+    s
+      ..messages = values['messages']!
+      ..reminders = values['reminders']!
+      ..news = values['news']!;
+    s.extraNotifications.addAll(values);
+    try {
+      await s.save();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Đã lưu tùy chọn thông báo trên thiết bị.'),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa lưu được. Hãy thử lại.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _group(String text) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 12),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 10,
+        color: AppColors.muted,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+  Widget _row(
+    String key,
+    IconData icon,
+    String title,
+    String subtitle, {
+    bool green = false,
+  }) => Container(
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: AppColors.line)),
+    ),
+    child: SwitchListTile(
+      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      secondary: CircleAvatar(
+        radius: 18,
+        backgroundColor: green ? AppColors.greenSoft : AppColors.blueSoft,
+        child: Icon(
+          icon,
+          size: 20,
+          color: green ? AppColors.green : AppColors.blue,
+        ),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 5),
+        child: Text(
+          subtitle,
+          style: const TextStyle(fontSize: 10, color: AppColors.muted),
+        ),
+      ),
+      activeThumbColor: Colors.white,
+      activeTrackColor: AppColors.blue,
+      inactiveTrackColor: AppColors.line,
+      value: values[key]!,
+      onChanged: busy ? null : (v) => setState(() => values[key] = v),
+    ),
+  );
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      backgroundColor: AppColors.background,
+      title: const Text(
+        'Thông báo',
+        style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : _save,
+          child: Text(busy ? 'Đang lưu...' : 'Lưu'),
+        ),
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 32),
+      children: [
+        _group('GIAO DỊCH'),
+        _row(
+          'messages',
+          Icons.chat_bubble_outline,
+          'Tin nhắn mới',
+          'Thông báo khi có người nhắn tin',
+        ),
+        _row(
+          'offers',
+          Icons.sell_outlined,
+          'Đề nghị và trả giá',
+          'Các cuộc trao đổi và đề nghị mới',
+        ),
+        _row(
+          'reminders',
+          Icons.calendar_month_outlined,
+          'Cuộc hẹn',
+          'Nhắc trước cuộc hẹn 30 phút',
+        ),
+        _row(
+          'completed',
+          Icons.check_rounded,
+          'Hoàn tất giao dịch',
+          'QR, đánh giá và biên nhận',
+        ),
+        _group('CỘNG ĐỒNG & TÁC ĐỘNG'),
+        _row(
+          'suggestions',
+          Icons.favorite_outline,
+          'Gợi ý dành cho bạn',
+          'Món đồ mới phù hợp sở thích',
+        ),
+        _row(
+          'impact',
+          Icons.eco_outlined,
+          'Báo cáo tác động',
+          'Tổng kết hàng tuần và hàng tháng',
+          green: true,
+        ),
+        _row(
+          'news',
+          Icons.notifications_none,
+          'Tin tức trong trường',
+          'Chiến dịch và sự kiện tái sử dụng',
+        ),
+        const SizedBox(height: 24),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.amberSoft,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.notifications_none, color: AppColors.amber, size: 20),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Thông báo an toàn và bảo mật luôn được bật để bảo vệ tài khoản của bạn.',
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Bản thử nghiệm chỉ lưu tùy chọn, chưa gửi thông báo đẩy.',
+          style: TextStyle(fontSize: 10, color: AppColors.muted),
+        ),
+      ],
+    ),
+  );
+}
+
+class VerificationScreen extends StatelessWidget {
+  const VerificationScreen({super.key});
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: AccountStore.instance,
+    builder: (context, _) {
+      final s = AccountStore.instance;
+      return AccountPage(
+        title: 'Xác minh & bảo mật',
+        children: [
+          const InfoCard(
+            icon: Icons.verified_user_outlined,
+            title: 'Cộng đồng đáng tin cậy',
+            text:
+                'Bạn đang dùng tài khoản khách. Không chia sẻ mã OTP, mật khẩu hoặc chuyển tiền trước khi kiểm tra món đồ.',
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.school_outlined, color: AppColors.blue),
+              title: const Text('Xác minh sinh viên'),
+              subtitle: Text(
+                s.verificationRequested
+                    ? 'Đã ghi nhận yêu cầu demo trên thiết bị'
+                    : 'Chưa xác minh',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Bản thử nghiệm chỉ ghi nhận yêu cầu, chưa kiểm tra giấy tờ và không cấp huy hiệu xác minh.',
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: s.verificationRequested
+                ? null
+                : () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: const Text('Gửi yêu cầu demo?'),
+                        content: const Text(
+                          'Không cần tải giấy tờ. Đây là bước trải nghiệm giao diện xác minh.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(c, false),
+                            child: const Text('Để sau'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(c, true),
+                            child: const Text('Xác nhận'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true) {
+                      s.verificationRequested = true;
+                      await s.save();
+                    }
+                  },
+            child: Text(
+              s.verificationRequested
+                  ? 'Đã gửi yêu cầu demo'
+                  : 'Thử gửi yêu cầu xác minh',
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class ReviewsScreen extends StatelessWidget {
+  const ReviewsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => AccountPage(
+    title: 'Đánh giá của tôi',
+    children: [
+      const InfoCard(
+        icon: Icons.star_outline_rounded,
+        title: 'Uy tín từ những trao đổi nhỏ',
+        text:
+            'Đánh giá sẽ xuất hiện sau khi bạn hoàn tất giao dịch thật. Chưa có đánh giá cho tài khoản khách này.',
+        color: AppColors.amber,
+      ),
+      const SizedBox(height: 32),
+      const Icon(Icons.rate_review_outlined, size: 64, color: AppColors.muted),
+      const SizedBox(height: 16),
+      const Center(child: Text('Chưa có đánh giá')),
+      const SizedBox(height: 24),
+      OutlinedButton(
+        onPressed: () =>
+            openAccountPage(context, const AppointmentHistoryScreen()),
+        child: const Text('Xem lịch sử giao dịch'),
+      ),
+    ],
+  );
+}
+
+class BadgesScreen extends StatelessWidget {
+  const BadgesScreen({super.key});
+  @override
+  Widget build(BuildContext context) => AccountPage(
+    title: 'Huy hiệu bền vững',
+    children: [
+      const InfoCard(
+        icon: Icons.eco_outlined,
+        title: 'Mỗi món đồ, một vòng đời mới',
+        text:
+            'Khám phá các cột mốc sống xanh. Huy hiệu bên dưới là mục tiêu tham khảo, chưa được cấp từ giao dịch demo.',
+        color: AppColors.green,
+      ),
+      for (final b in [
+        (
+          Icons.handshake_outlined,
+          'Vòng lặp đầu tiên',
+          'Hoàn tất giao dịch đầu tiên',
+        ),
+        (
+          Icons.volunteer_activism_outlined,
+          'Trao đi yêu thương',
+          'Tặng món đồ đầu tiên',
+        ),
+        (Icons.recycling_outlined, 'Người bạn xanh', 'Tái sử dụng 5 món đồ'),
+      ])
+        Card(
+          child: ListTile(
+            contentPadding: const EdgeInsets.all(16),
+            leading: CircleAvatar(
+              backgroundColor: AppColors.greenSoft,
+              child: Icon(b.$1, color: AppColors.green),
+            ),
+            title: Text(b.$2),
+            subtitle: Text(b.$3),
+            trailing: const Icon(Icons.lock_outline, color: AppColors.muted),
+          ),
+        ),
+    ],
+  );
+}
+
+class HelpScreen extends StatelessWidget {
+  const HelpScreen({super.key});
+  @override
+  Widget build(BuildContext context) => AccountPage(
+    title: 'Trợ giúp & điều khoản',
+    children: [
+      const InfoCard(
+        icon: Icons.support_agent_outlined,
+        title: 'ReLoop luôn đồng hành',
+        text: 'Tìm câu trả lời và những nguyên tắc giúp bạn trao đổi an toàn.',
+      ),
+      for (final q in [
+        (
+          'Làm sao để đăng một món đồ?',
+          'Chọn tab Tạo tin, thêm ảnh và thông tin, xem trước rồi đăng tin. Tin đăng hiện vẫn là dữ liệu demo.',
+        ),
+        (
+          'Tôi nên gặp người bán ở đâu?',
+          'Chọn nơi công cộng, đủ ánh sáng như thư viện hoặc sảnh ký túc xá. Kiểm tra món đồ trước khi thanh toán.',
+        ),
+        (
+          'Làm sao báo cáo nội dung không phù hợp?',
+          'Mở chi tiết sản phẩm hoặc cuộc trò chuyện, chọn Báo cáo, chọn lý do và gửi.',
+        ),
+        (
+          'Dữ liệu của tôi được lưu ở đâu?',
+          'Phiên khách, hồ sơ cơ bản và báo cáo văn bản dùng Firebase. Thông tin cá nhân chỉnh sửa, tùy chọn và lịch hẹn demo lưu trên thiết bị.',
+        ),
+      ])
+        Card(
+          child: ExpansionTile(
+            title: Text(q.$1),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            children: [Text(q.$2)],
+          ),
+        ),
+      ListTile(
+        title: const Text('Nguyên tắc cộng đồng'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () =>
+            openAccountPage(context, const PolicyScreen(privacy: false)),
+      ),
+      ListTile(
+        title: const Text('Quyền riêng tư'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () =>
+            openAccountPage(context, const PolicyScreen(privacy: true)),
+      ),
+      const SizedBox(height: 24),
+      const Center(
+        child: Text(
+          'RELOOP CAMPUS · Phiên bản đồ án',
+          style: TextStyle(color: AppColors.muted),
+        ),
+      ),
+    ],
+  );
+}
+
+class PolicyScreen extends StatelessWidget {
+  const PolicyScreen({super.key, required this.privacy});
+  final bool privacy;
+  @override
+  Widget build(BuildContext context) => AccountPage(
+    title: privacy ? 'Quyền riêng tư' : 'Nguyên tắc cộng đồng',
+    children: [
+      InfoCard(
+        icon: privacy ? Icons.lock_outline : Icons.diversity_1_outlined,
+        title: privacy
+            ? 'Bạn kiểm soát thông tin của mình'
+            : 'Cùng xây dựng một khuôn viên xanh',
+        text: privacy
+            ? 'Thông tin dành cho bản thử nghiệm đồ án.'
+            : 'Một vài nguyên tắc trước khi bắt đầu.',
+      ),
+      Text(
+        privacy
+            ? 'Ứng dụng dùng tài khoản khách Firebase. Hồ sơ cơ bản và báo cáo được lưu trên Firebase, giới hạn truy cập theo tài khoản. Một số tùy chọn và lịch hẹn thử nghiệm lưu trên thiết bị. Không nhập dữ liệu nhạy cảm hoặc thông tin thanh toán vào bản demo.'
+            : 'Đăng thông tin trung thực, mô tả rõ tình trạng món đồ. Tôn trọng người khác, giữ đúng lịch hẹn và không đăng hàng cấm. Gặp tại nơi công cộng, kiểm tra món đồ trước khi trả tiền. Báo cáo hành vi đáng ngờ qua chức năng Báo cáo.',
+        style: const TextStyle(height: 1.8),
+      ),
+    ],
+  );
+}
+
+class NotificationsScreen extends StatelessWidget {
+  const NotificationsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: AccountStore.instance,
+    builder: (context, _) {
+      final s = AccountStore.instance;
+      return AccountPage(
+        title: 'Thông báo',
+        action: IconButton(
+          tooltip: 'Cài đặt thông báo',
+          onPressed: () =>
+              openAccountPage(context, const NotificationSettingsScreen()),
+          icon: const Icon(Icons.settings_outlined),
+        ),
+        children: [
+          const InfoCard(
+            icon: Icons.notifications_none_outlined,
+            title: 'Góc cập nhật của bạn',
+            text: 'Những lịch hẹn demo trên thiết bị sẽ xuất hiện tại đây.',
+          ),
+          if (s.appointments.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('Chưa có thông báo mới.')),
+            ),
+          for (final a in s.appointments)
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.event_outlined)),
+                title: Text(a.title),
+                subtitle: Text('${a.statusLabel} · ${a.when}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openAccountPage(
+                  context,
+                  AppointmentDetailScreen(appointment: a),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}

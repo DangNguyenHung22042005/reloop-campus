@@ -1,3 +1,5 @@
+import '../../account/presentation/account_screens.dart';
+import '../../account/presentation/appointment_screens.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -247,9 +249,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                               Expanded(
                                 child: Text(
                                   listing.title,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineMedium,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.headlineMedium,
                                 ),
                               ),
                               Container(
@@ -282,6 +284,19 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
+                          if (listing.seller.id !=
+                                  widget.store.currentSeller.id &&
+                              listing.status == ListingStatus.active) ...[
+                            FilledButton.icon(
+                              onPressed: () => openAccountPage(
+                                context,
+                                CheckoutScreen(listing: listing),
+                              ),
+                              icon: const Icon(Icons.event_available_outlined),
+                              label: const Text('Đặt lịch giao dịch'),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                           InkWell(
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
@@ -352,15 +367,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                     children: [
                                       Text(
                                         listing.location,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleMedium,
                                       ),
                                       Text(
                                         '${listing.distanceKm.toStringAsFixed(1)} km · Điểm gặp trong trường',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
                                       ),
                                     ],
                                   ),
@@ -406,16 +421,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                       children: [
                                         Text(
                                           listing.seller.displayName,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleMedium,
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
                                           '⭐ ${listing.seller.rating.toStringAsFixed(1)} · ${listing.seller.transactionCount} giao dịch',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
                                         ),
                                       ],
                                     ),

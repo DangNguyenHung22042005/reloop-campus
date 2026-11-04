@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1026259352654",
+    "project_id": "reloop-campus-23it042",
+    "storage_bucket": "reloop-campus-23it042.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1026259352654:android:3bf00901d4efa8e502d71f",
+        "android_client_info": {
+          "package_name": "com.example.reloop_campus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8uxVxFTNk3V3MM_gjxLWgbIP1MzgK2WU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

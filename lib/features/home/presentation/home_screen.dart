@@ -1,3 +1,4 @@
+import '../../account/presentation/account_screens.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -98,7 +99,8 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      onPressed: () => DemoNotice.show(context),
+                      onPressed: () =>
+                          openAccountPage(context, const NotificationsScreen()),
                       icon: const Icon(
                         Icons.notifications_none_rounded,
                         color: AppColors.navy,
