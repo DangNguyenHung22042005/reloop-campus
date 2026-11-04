@@ -4,11 +4,10 @@ import '../domain/listing_repository.dart';
 import '../domain/marketplace_models.dart';
 
 class MarketplaceStore extends ChangeNotifier {
-  MarketplaceStore(this._repository)
-    : _listings = _repository.getAllListings(),
+  MarketplaceStore(ListingRepository repository)
+    : _listings = repository.getAllListings().toList(),
       _savedIds = {'lamp-led', 'ux-books', 'ergonomic-chair', 'mini-bike'};
 
-  final ListingRepository _repository;
   final List<Listing> _listings;
   final Set<String> _savedIds;
   final List<String> _searchHistory = [];
@@ -23,6 +22,9 @@ class MarketplaceStore extends ChangeNotifier {
   List<Listing> get listings => List.unmodifiable(_listings);
   List<Listing> get featuredListings =>
       _listings.where((listing) => listing.featured).toList(growable: false);
+  List<Listing> get myListings => _listings
+      .where((listing) => listing.seller.id == currentSeller.id)
+      .toList(growable: false);
   List<Listing> get savedListings => _listings
       .where((listing) => _savedIds.contains(listing.id))
       .toList(growable: false);
@@ -33,6 +35,9 @@ class MarketplaceStore extends ChangeNotifier {
   bool get underTwoHundredThousand => _underTwoHundredThousand;
   bool get goodCondition => _goodCondition;
   ListingSort get sort => _sort;
+  Seller get currentSeller => _listings
+      .firstWhere((listing) => listing.seller.id == 'seller-linh')
+      .seller;
 
   List<Listing> get filteredListings {
     final normalized = _query.trim().toLowerCase();
@@ -130,7 +135,19 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Listing? listingById(String id) => _repository.getListingById(id);
-  List<Listing> listingsBySeller(String sellerId) =>
-      _repository.getListingsBySeller(sellerId);
+  void publishListing(Listing listing) {
+    _listings.insert(0, listing);
+    notifyListeners();
+  }
+
+  Listing? listingById(String id) {
+    for (final listing in _listings) {
+      if (listing.id == id) return listing;
+    }
+    return null;
+  }
+
+  List<Listing> listingsBySeller(String sellerId) => _listings
+      .where((listing) => listing.seller.id == sellerId)
+      .toList(growable: false);
 }

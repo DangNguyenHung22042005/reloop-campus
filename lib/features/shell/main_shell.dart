@@ -32,7 +32,7 @@ class _MainShellState extends State<MainShell> {
       },
     ),
     SearchScreen(store: _marketplaceStore),
-    const CreateListingScreen(),
+    CreateListingScreen(store: _marketplaceStore),
     const ChatListScreen(),
     ProfileScreen(store: _marketplaceStore),
   ];

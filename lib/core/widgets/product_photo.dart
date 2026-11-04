@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -20,21 +22,31 @@ class ProductPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: Image.network(
-        imageUrl,
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return _ImageFallback(
-            width: width,
-            height: height,
-            showSpinner: true,
-          );
-        },
-        errorBuilder: (_, _, _) => _ImageFallback(width: width, height: height),
-      ),
+      child: imageUrl.startsWith('http')
+          ? Image.network(
+              imageUrl,
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return _ImageFallback(
+                  width: width,
+                  height: height,
+                  showSpinner: true,
+                );
+              },
+              errorBuilder: (_, _, _) =>
+                  _ImageFallback(width: width, height: height),
+            )
+          : Image.file(
+              File(imageUrl),
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  _ImageFallback(width: width, height: height),
+            ),
     );
   }
 }

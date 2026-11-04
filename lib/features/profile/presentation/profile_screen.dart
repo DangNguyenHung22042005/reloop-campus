@@ -5,6 +5,7 @@ import '../../../core/widgets/ui_helpers.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/presentation/saved_listings_screen.dart';
+import '../../listing/presentation/my_listings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, required this.store});
@@ -112,6 +113,16 @@ class ProfileScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => SavedListingsScreen(store: store),
+              ),
+            ),
+          ),
+          _ProfileRow(
+            icon: Icons.inventory_2_outlined,
+            title: 'Tin đăng của tôi',
+            color: AppColors.green,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MyListingsScreen(store: store),
               ),
             ),
           ),
