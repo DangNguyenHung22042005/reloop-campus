@@ -1,20 +1,28 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/product_photo.dart';
-import '../../../core/widgets/ui_helpers.dart';
-import '../../../data/mock_product.dart';
+import '../../marketplace/application/marketplace_store.dart';
+import '../../marketplace/domain/marketplace_models.dart';
+import '../../marketplace/presentation/item_detail_screen.dart';
+import '../../marketplace/presentation/widgets/listing_cards.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, required this.store});
+
+  final MarketplaceStore store;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  final _controller = TextEditingController(text: 'đèn bàn');
-  int _selectedFilter = 0;
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.store.query);
+  }
 
   @override
   void dispose() {
@@ -22,199 +30,357 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    const products = [
-      MockProducts.lampClip,
-      MockProducts.readingLamp,
-      MockProducts.minimalLamp,
-    ];
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-            child: Row(
+  void _submitSearch(String value) =>
+      widget.store.setQuery(value, addToHistory: true);
+
+  void _clearSearch() {
+    _controller.clear();
+    widget.store.clearSearch();
+  }
+
+  void _openSort() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => AnimatedBuilder(
+        animation: widget.store,
+        builder: (_, _) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tìm kiếm',
+                  'Sắp xếp theo',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => DemoNotice.show(context),
-                  icon: const Icon(
-                    Icons.filter_list_rounded,
-                    color: AppColors.navy,
-                  ),
+                const SizedBox(height: 12),
+                _SortOption(
+                  store: widget.store,
+                  value: ListingSort.relevant,
+                  label: 'Phù hợp nhất',
+                ),
+                _SortOption(
+                  store: widget.store,
+                  value: ListingSort.nearest,
+                  label: 'Gần nhất',
+                ),
+                _SortOption(
+                  store: widget.store,
+                  value: ListingSort.newest,
+                  label: 'Mới đăng',
+                ),
+                _SortOption(
+                  store: widget.store,
+                  value: ListingSort.priceLowToHigh,
+                  label: 'Giá thấp đến cao',
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-            child: TextField(
-              controller: _controller,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: AppColors.blue,
-                ),
-                suffixIcon: IconButton(
-                  onPressed: _controller.clear,
-                  icon: const Icon(Icons.close_rounded, size: 19),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: AnimatedBuilder(
+        animation: widget.store,
+        builder: (_, _) {
+          final products = widget.store.filteredListings;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                child: Row(
+                  children: [
+                    Text(
+                      'Tìm kiếm',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: _openSort,
+                      icon: const Icon(
+                        Icons.filter_list_rounded,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              onSubmitted: (_) => setState(() {}),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(22, 24, 22, 8),
-            child: Text(
-              'Bộ lọc nhanh',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.muted,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              children: List.generate(3, (index) {
-                const labels = ['Trong 1 km', 'Dưới 200K', 'Tình trạng tốt'];
-                final selected = _selectedFilter == index;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    selected: selected,
-                    onSelected: (_) => setState(() => _selectedFilter = index),
-                    label: Text(labels[index]),
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: selected ? Colors.white : AppColors.muted,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+                child: TextField(
+                  controller: _controller,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: AppColors.blue,
                     ),
-                    selectedColor: index == 1
-                        ? AppColors.green
-                        : AppColors.blue,
-                    backgroundColor: Colors.white,
-                    side: selected
-                        ? BorderSide.none
-                        : const BorderSide(color: AppColors.line),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    showCheckmark: false,
+                    hintText: 'Tìm đồ dùng trong trường',
+                    suffixIcon: _controller.text.isEmpty
+                        ? null
+                        : IconButton(
+                            onPressed: _clearSearch,
+                            icon: const Icon(Icons.close_rounded, size: 19),
+                          ),
                   ),
-                );
-              }),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 8),
-            child: Row(
-              children: [
-                Text(
-                  '18 kết quả',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  onChanged: widget.store.setQuery,
+                  onSubmitted: _submitSearch,
                 ),
-                const Spacer(),
-                const Text(
-                  'Gần nhất',
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(22, 22, 22, 8),
+                child: Text(
+                  'Bộ lọc nhanh',
                   style: TextStyle(
-                    color: AppColors.blue,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
+                    color: AppColors.muted,
                   ),
                 ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
-              itemCount: products.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 14),
-              itemBuilder: (context, index) => _SearchProductCard(
-                product: products[index],
-                isSaved: index == 1,
               ),
-            ),
-          ),
-        ],
+              SizedBox(
+                height: 42,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  children: [
+                    _FilterChip(
+                      label: 'Trong 1 km',
+                      selected: widget.store.withinOneKm,
+                      onTap: widget.store.toggleWithinOneKm,
+                      selectedColor: AppColors.blue,
+                    ),
+                    _FilterChip(
+                      label: 'Dưới 200K',
+                      selected: widget.store.underTwoHundredThousand,
+                      onTap: widget.store.toggleUnderTwoHundredThousand,
+                      selectedColor: AppColors.green,
+                    ),
+                    _FilterChip(
+                      label: 'Tình trạng tốt',
+                      selected: widget.store.goodCondition,
+                      onTap: widget.store.toggleGoodCondition,
+                      selectedColor: AppColors.blue,
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
+                child: Row(
+                  children: [
+                    Text(
+                      '${products.length} kết quả',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const Spacer(),
+                    Text(
+                      _sortLabel(widget.store.sort),
+                      style: const TextStyle(
+                        color: AppColors.blue,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: products.isEmpty
+                    ? _NoResults(
+                        query: widget.store.query,
+                        onClear: () {
+                          _controller.clear();
+                          widget.store.resetSearchAndFilters();
+                        },
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
+                        itemCount: products.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 14),
+                        itemBuilder: (context, index) {
+                          final listing = products[index];
+                          return ListingListCard(
+                            listing: listing,
+                            store: widget.store,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => ItemDetailScreen(
+                                  listing: listing,
+                                  store: widget.store,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  String _sortLabel(ListingSort sort) => switch (sort) {
+    ListingSort.relevant => 'Phù hợp nhất',
+    ListingSort.nearest => 'Gần nhất',
+    ListingSort.newest => 'Mới đăng',
+    ListingSort.priceLowToHigh => 'Giá thấp nhất',
+  };
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.selectedColor,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color selectedColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        selected: selected,
+        onSelected: (_) => onTap(),
+        label: Text(label),
+        labelStyle: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: selected ? Colors.white : AppColors.muted,
+        ),
+        selectedColor: selectedColor,
+        backgroundColor: Colors.white,
+        side: selected
+            ? BorderSide.none
+            : const BorderSide(color: AppColors.line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+        showCheckmark: false,
       ),
     );
   }
 }
 
-class _SearchProductCard extends StatelessWidget {
-  const _SearchProductCard({required this.product, required this.isSaved});
+class _NoResults extends StatelessWidget {
+  const _NoResults({required this.query, required this.onClear});
 
-  final MockProduct product;
-  final bool isSaved;
+  final String query;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => DemoNotice.show(
-        context,
-        'Chi tiết món đồ sẽ được bổ sung ở milestone tiếp theo',
-      ),
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        height: 126,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+      children: [
+        const SizedBox(height: 14),
+        Center(
+          child: Container(
+            width: 150,
+            height: 150,
+            decoration: const BoxDecoration(
+              color: AppColors.blueSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.search_off_rounded,
+              size: 72,
+              color: AppColors.blue,
+            ),
+          ),
         ),
+        const SizedBox(height: 26),
+        Text(
+          'Chưa tìm thấy món đồ',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 10),
+        Text(
+          query.isEmpty
+              ? 'Thử bỏ bớt một số bộ lọc để xem thêm kết quả.'
+              : 'Không có kết quả cho “$query”. Thử dùng từ khóa ngắn hơn hoặc bỏ bớt bộ lọc.',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: AppColors.muted),
+        ),
+        const SizedBox(height: 28),
+        FilledButton(
+          onPressed: onClear,
+          child: const Text('Xóa từ khóa tìm kiếm'),
+        ),
+        const SizedBox(height: 24),
+        Text(
+          'Có thể bạn quan tâm',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 12),
+        const Wrap(
+          spacing: 8,
+          children: [
+            Chip(label: Text('Đèn bàn')),
+            Chip(label: Text('Máy tính')),
+            Chip(label: Text('Giáo trình')),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SortOption extends StatelessWidget {
+  const _SortOption({
+    required this.store,
+    required this.value,
+    required this.label,
+  });
+
+  final MarketplaceStore store;
+  final ListingSort value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = store.sort == value;
+    return InkWell(
+      onTap: () {
+        store.setSort(value);
+        Navigator.pop(context);
+      },
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
           children: [
-            ProductPhoto(
-              imageUrl: product.imageUrl,
-              width: 108,
-              height: 106,
-              borderRadius: 16,
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    product.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    product.price,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: product.isFree ? AppColors.green : AppColors.blue,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    product.distance,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
             Icon(
-              isSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              color: isSaved ? AppColors.red : AppColors.muted,
-              size: 22,
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
+              color: selected ? AppColors.blue : AppColors.muted,
+            ),
+            const SizedBox(width: 14),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
           ],
         ),

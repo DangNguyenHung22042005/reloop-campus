@@ -1,0 +1,291 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/ui_helpers.dart';
+import '../application/marketplace_store.dart';
+import '../domain/marketplace_models.dart';
+import 'item_detail_screen.dart';
+import 'widgets/listing_cards.dart';
+
+class SellerProfileScreen extends StatelessWidget {
+  const SellerProfileScreen({
+    super.key,
+    required this.seller,
+    required this.store,
+  });
+
+  final Seller seller;
+  final MarketplaceStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final listings = store.listingsBySeller(seller.id);
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                ),
+                Text(
+                  'Hồ sơ người bán',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const Spacer(),
+                IconButton(
+                  onPressed: () => DemoNotice.show(context),
+                  icon: const Icon(Icons.more_horiz_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Center(
+              child: Container(
+                width: 92,
+                height: 92,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.blue, AppColors.green],
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  seller.initials,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              seller.displayName,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            if (seller.verified) ...[
+              const SizedBox(height: 8),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 17,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.greenSoft,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    'Sinh viên đã xác minh',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.green,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              '${seller.university} · Thành viên từ ${seller.memberSince}',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 26),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _SellerStat(
+                  value: seller.rating.toStringAsFixed(1).replaceAll('.', ','),
+                  label: 'Đánh giá',
+                ),
+                _SellerStat(
+                  value: '${seller.transactionCount}',
+                  label: 'Giao dịch',
+                ),
+                _SellerStat(
+                  value: '${seller.responseRate}%',
+                  label: 'Phản hồi',
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            const Divider(),
+            const SizedBox(height: 18),
+            Text(
+              'Huy hiệu tin cậy',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 14),
+            const Row(
+              children: [
+                Expanded(
+                  child: _TrustBadge(
+                    icon: Icons.shield_outlined,
+                    label: 'Email trường',
+                    color: AppColors.blue,
+                    background: AppColors.blueSoft,
+                  ),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: _TrustBadge(
+                    icon: Icons.check_rounded,
+                    label: 'Giao dịch tốt',
+                    color: AppColors.green,
+                    background: AppColors.greenSoft,
+                  ),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: _TrustBadge(
+                    icon: Icons.star_border_rounded,
+                    label: 'Được yêu thích',
+                    color: AppColors.amber,
+                    background: AppColors.amberSoft,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 26),
+            Text(
+              'Đánh giá gần đây',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '“Giao đúng hẹn, món đồ đúng mô tả.”',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    'Minh Anh · ⭐⭐⭐⭐⭐',
+                    style: TextStyle(fontSize: 10, color: AppColors.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 26),
+            SectionHeader(
+              title: 'Tin đang đăng',
+              action: '${listings.length} món',
+            ),
+            const SizedBox(height: 12),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: listings.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 22,
+                childAspectRatio: .69,
+              ),
+              itemBuilder: (_, index) {
+                final listing = listings[index];
+                return ListingGridCard(
+                  listing: listing,
+                  store: store,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          ItemDetailScreen(listing: listing, store: store),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SellerStat extends StatelessWidget {
+  const _SellerStat({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: AppColors.navy,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: AppColors.muted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TrustBadge extends StatelessWidget {
+  const _TrustBadge({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.background,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 94,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 25),
+          const SizedBox(height: 12),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}

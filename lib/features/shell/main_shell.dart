@@ -4,6 +4,8 @@ import '../../../core/theme/app_colors.dart';
 import '../chat/presentation/chat_list_screen.dart';
 import '../home/presentation/home_screen.dart';
 import '../listing/presentation/create_listing_screen.dart';
+import '../marketplace/application/marketplace_store.dart';
+import '../marketplace/data/mock_listing_repository.dart';
 import '../profile/presentation/profile_screen.dart';
 import '../search/presentation/search_screen.dart';
 
@@ -17,13 +19,29 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
 
+  late final MarketplaceStore _marketplaceStore = MarketplaceStore(
+    MockListingRepository(),
+  );
+
   late final List<Widget> _pages = [
-    HomeScreen(onSearchTap: () => setState(() => _currentIndex = 1)),
-    const SearchScreen(),
+    HomeScreen(
+      store: _marketplaceStore,
+      onSearchTap: () {
+        _marketplaceStore.setCategory('Tất cả');
+        setState(() => _currentIndex = 1);
+      },
+    ),
+    SearchScreen(store: _marketplaceStore),
     const CreateListingScreen(),
     const ChatListScreen(),
-    const ProfileScreen(),
+    ProfileScreen(store: _marketplaceStore),
   ];
+
+  @override
+  void dispose() {
+    _marketplaceStore.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

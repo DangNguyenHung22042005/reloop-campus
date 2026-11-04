@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ui_helpers.dart';
 import '../../auth/presentation/login_screen.dart';
+import '../../marketplace/application/marketplace_store.dart';
+import '../../marketplace/presentation/saved_listings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, required this.store});
+
+  final MarketplaceStore store;
 
   void _logout(BuildContext context) {
     Navigator.of(context).pushAndRemoveUntil(
@@ -101,6 +105,16 @@ class ProfileScreen extends StatelessWidget {
             title: 'Thông tin cá nhân',
             color: AppColors.blue,
           ),
+          _ProfileRow(
+            icon: Icons.favorite_border_rounded,
+            title: 'Đồ đã lưu',
+            color: AppColors.red,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SavedListingsScreen(store: store),
+              ),
+            ),
+          ),
           const _ProfileRow(
             icon: Icons.shield_outlined,
             title: 'Xác minh & bảo mật',
@@ -174,16 +188,18 @@ class _ProfileRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.color,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final Color color;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () => DemoNotice.show(context),
+      onTap: onTap ?? () => DemoNotice.show(context),
       child: Container(
         height: 55,
         decoration: const BoxDecoration(

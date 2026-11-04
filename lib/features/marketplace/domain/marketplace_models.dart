@@ -1,0 +1,102 @@
+enum ExchangeMode { sell, giveAway, swap, borrow }
+
+enum ItemCondition { newItem, likeNew, good, used }
+
+class Seller {
+  const Seller({
+    required this.id,
+    required this.displayName,
+    required this.initials,
+    required this.university,
+    required this.memberSince,
+    required this.rating,
+    required this.transactionCount,
+    required this.responseRate,
+    required this.verified,
+  });
+
+  final String id;
+  final String displayName;
+  final String initials;
+  final String university;
+  final int memberSince;
+  final double rating;
+  final int transactionCount;
+  final int responseRate;
+  final bool verified;
+}
+
+class ListingConditionDetail {
+  const ListingConditionDetail({
+    required this.functionality,
+    required this.appearance,
+    required this.accessories,
+    required this.cleanliness,
+    required this.score,
+  });
+
+  final String functionality;
+  final String appearance;
+  final String accessories;
+  final String cleanliness;
+  final int score;
+}
+
+class Listing {
+  const Listing({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.imageUrls,
+    required this.price,
+    required this.category,
+    required this.condition,
+    required this.conditionLabel,
+    required this.exchangeModes,
+    required this.distanceKm,
+    required this.location,
+    required this.seller,
+    required this.createdAt,
+    required this.conditionDetail,
+    this.featured = false,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final List<String> imageUrls;
+  final int? price;
+  final String category;
+  final ItemCondition condition;
+  final String conditionLabel;
+  final List<ExchangeMode> exchangeModes;
+  final double distanceKm;
+  final String location;
+  final Seller seller;
+  final DateTime createdAt;
+  final ListingConditionDetail conditionDetail;
+  final bool featured;
+
+  String get formattedPrice {
+    if (exchangeModes.contains(ExchangeMode.giveAway) && price == null) {
+      return 'Miễn phí';
+    }
+    if (price == null) return 'Thỏa thuận';
+    final digits = price.toString();
+    final buffer = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
+      buffer.write(digits[i]);
+    }
+    return '$bufferđ';
+  }
+
+  String get primaryModeLabel => switch (exchangeModes.first) {
+    ExchangeMode.sell => 'Bán',
+    ExchangeMode.giveAway => 'Tặng',
+    ExchangeMode.swap => 'Đổi',
+    ExchangeMode.borrow => 'Cho mượn',
+  };
+}
+
+enum ListingSort { relevant, nearest, newest, priceLowToHigh }

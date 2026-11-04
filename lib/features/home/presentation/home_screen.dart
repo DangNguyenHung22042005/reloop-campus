@@ -1,25 +1,52 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/product_photo.dart';
 import '../../../core/widgets/ui_helpers.dart';
-import '../../../data/mock_product.dart';
+import '../../marketplace/application/marketplace_store.dart';
+import '../../marketplace/domain/marketplace_models.dart';
+import '../../marketplace/presentation/item_detail_screen.dart';
+import '../../marketplace/presentation/saved_listings_screen.dart';
+import '../../marketplace/presentation/widgets/listing_cards.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onSearchTap});
+  const HomeScreen({super.key, required this.store, required this.onSearchTap});
 
+  final MarketplaceStore store;
   final VoidCallback onSearchTap;
+
+  void _openDetail(BuildContext context, Listing listing) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ItemDetailScreen(listing: listing, store: store),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
-      child: CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(22, 14, 22, 30),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
+      child: AnimatedBuilder(
+        animation: store,
+        builder: (_, _) {
+          final visible = store.selectedCategory == 'Tất cả'
+              ? store.featuredListings
+              : store.listings
+                    .where(
+                      (listing) => listing.category == store.selectedCategory,
+                    )
+                    .toList();
+          final near = visible.take(2).toList();
+          final recommended = visible.length > 2
+              ? visible[2]
+              : store.listings.first;
+          return RefreshIndicator(
+            onRefresh: () async =>
+                Future<void>.delayed(const Duration(milliseconds: 450)),
+            color: AppColors.blue,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 30),
+              children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -37,6 +64,18 @@ class HomeScreen extends StatelessWidget {
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Đã lưu',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SavedListingsScreen(store: store),
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.favorite_border_rounded,
+                        color: AppColors.navy,
                       ),
                     ),
                     IconButton(
@@ -66,188 +105,107 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _CategoryChip('Tất cả', selected: true),
-                    _CategoryChip('Sách'),
-                    _CategoryChip('Điện tử'),
-                    _CategoryChip('Nội thất'),
-                  ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: ['Tất cả', 'Sách', 'Điện tử', 'Nội thất'].map((
+                      category,
+                    ) {
+                      final selected = store.selectedCategory == category;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          selected: selected,
+                          onSelected: (_) => store.setCategory(category),
+                          showCheckmark: false,
+                          selectedColor: AppColors.blue,
+                          backgroundColor: Colors.white,
+                          side: selected
+                              ? BorderSide.none
+                              : const BorderSide(color: AppColors.line),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          label: Text(category),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? Colors.white : AppColors.muted,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 SectionHeader(
                   title: 'Gần bạn',
                   action: 'Xem tất cả',
-                  onAction: null,
+                  onAction: onSearchTap,
                 ),
                 const SizedBox(height: 8),
-                const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: _SmallProductCard(product: MockProducts.lamp),
-                    ),
-                    SizedBox(width: 14),
-                    Expanded(
-                      child: _SmallProductCard(product: MockProducts.books),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 26),
+                if (near.isEmpty)
+                  _InlineEmpty(onReset: () => store.setCategory('Tất cả'))
+                else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var index = 0; index < 2; index++) ...[
+                        if (index < near.length)
+                          Expanded(
+                            child: ListingGridCard(
+                              listing: near[index],
+                              store: store,
+                              onTap: () => _openDetail(context, near[index]),
+                            ),
+                          )
+                        else
+                          const Expanded(child: SizedBox()),
+                        if (index == 0) const SizedBox(width: 14),
+                      ],
+                    ],
+                  ),
+                const SizedBox(height: 28),
                 const SectionHeader(title: 'Dành cho bạn'),
                 const SizedBox(height: 8),
-                const _RecommendationCard(product: MockProducts.chair),
-              ]),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  const _CategoryChip(this.label, {this.selected = false});
-
-  final String label;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
-      decoration: BoxDecoration(
-        color: selected ? AppColors.blue : Colors.white,
-        borderRadius: BorderRadius.circular(99),
-        border: selected ? null : Border.all(color: AppColors.line),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: selected ? Colors.white : AppColors.muted,
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallProductCard extends StatelessWidget {
-  const _SmallProductCard({required this.product});
-
-  final MockProduct product;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Stack(
-          children: [
-            AspectRatio(
-              aspectRatio: 1.15,
-              child: ProductPhoto(imageUrl: product.imageUrl),
-            ),
-            if (product.badge != null)
-              Positioned(
-                left: 10,
-                top: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .94),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    product.badge!,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.blue,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          product.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 5),
-        Text(
-          '${product.price} · ${product.distance}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: product.isFree ? FontWeight.w700 : FontWeight.w400,
-            color: product.isFree ? AppColors.green : AppColors.muted,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RecommendationCard extends StatelessWidget {
-  const _RecommendationCard({required this.product});
-
-  final MockProduct product;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          ProductPhoto(
-            imageUrl: product.imageUrl,
-            width: 96,
-            height: 96,
-            borderRadius: 16,
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product.name,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 7),
-                const Text(
-                  'Tình trạng: Tốt',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  '${product.price} · ${product.distance}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.blue,
-                  ),
+                ListingListCard(
+                  listing: recommended,
+                  store: store,
+                  onTap: () => _openDetail(context, recommended),
                 ),
               ],
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _InlineEmpty extends StatelessWidget {
+  const _InlineEmpty({required this.onReset});
+
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.search_off_rounded, color: AppColors.blue),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Chưa có món đồ nổi bật trong danh mục này.',
+              style: TextStyle(fontSize: 12),
+            ),
           ),
-          const Icon(Icons.favorite_border_rounded, color: AppColors.red),
-          const SizedBox(width: 6),
+          TextButton(onPressed: onReset, child: const Text('Đặt lại')),
         ],
       ),
     );
