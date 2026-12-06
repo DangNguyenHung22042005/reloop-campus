@@ -3,11 +3,44 @@ service cloud.firestore {
  match /databases/{database}/documents {
   match /users/{uid} {
    allow read: if request.auth != null && request.auth.uid == uid;
-   allow create: if request.auth != null && request.auth.uid == uid
-    && request.resource.data.keys().hasOnly(['displayName', 'university', 'createdAt'])
+   allow create: if ownsUser(uid) && validProfile()
+    && request.resource.data.createdAt == request.time
+    && request.resource.data.updatedAt == request.time;
+   allow update: if ownsUser(uid) && validProfile()
+    && validCreatedAtMigration()
+    && request.resource.data.updatedAt == request.time;
+
+   function ownsUser(userId) {
+    return request.auth != null && request.auth.uid == userId;
+   }
+
+   function validProfile() {
+    return request.resource.data.keys().hasOnly([
+      'displayName', 'university', 'dorm', 'bio', 'avatarUrl',
+      'createdAt', 'updatedAt'
+    ])
     && request.resource.data.displayName is string
+    && request.resource.data.displayName.size() > 0
+    && request.resource.data.displayName.size() <= 50
     && request.resource.data.university is string
-    && request.resource.data.createdAt == request.time;
+    && request.resource.data.university.size() <= 100
+    && request.resource.data.dorm is string
+    && request.resource.data.dorm.size() <= 100
+    && request.resource.data.bio is string
+    && request.resource.data.bio.size() <= 200
+    && request.resource.data.avatarUrl is string
+    && request.resource.data.avatarUrl.size() <= 2048;
+   }
+
+   function validCreatedAtMigration() {
+    return (
+      resource.data.keys().hasAll(['createdAt'])
+      && request.resource.data.createdAt == resource.data.createdAt
+    ) || (
+      !resource.data.keys().hasAny(['createdAt'])
+      && request.resource.data.createdAt == request.time
+    );
+   }
   }
   match /reports/{id} {
    allow read: if request.auth != null && resource.data.reporterId == request.auth.uid;

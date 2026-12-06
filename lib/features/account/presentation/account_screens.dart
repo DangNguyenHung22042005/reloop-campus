@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/widgets/product_photo.dart';
 import 'package:flutter/material.dart';
@@ -90,17 +93,43 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
-    _store
-      ..name = _name.text.trim()
-      ..university = _school.text.trim()
-      ..dorm = _dorm.text.trim()
-      ..bio = _bio.text.trim()
-      ..avatarPath = _avatarPath;
     try {
-      await _store.save();
+      await _store.saveProfile(
+        name: _name.text.trim(),
+        university: _school.text.trim(),
+        dorm: _dorm.text.trim(),
+        bio: _bio.text.trim(),
+        avatarPath: _avatarPath,
+      );
       if (!mounted) return;
       Navigator.pop(context);
-    } catch (_) {
+    } on FirebaseException catch (error, stackTrace) {
+      debugPrint(
+        'Profile sync failed: ${error.plugin}/${error.code}: ${error.message}',
+      );
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_firebaseErrorMessage(error))));
+      }
+    } on TimeoutException catch (error, stackTrace) {
+      debugPrint('Profile sync timed out: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Firebase phản hồi quá lâu. Kiểm tra mạng và thử lại.',
+            ),
+          ),
+        );
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Profile save failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
       if (mounted) {
         setState(() => _busy = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -108,6 +137,27 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
         );
       }
     }
+  }
+
+  String _firebaseErrorMessage(FirebaseException error) {
+    final code = error.code.toLowerCase();
+    if (code == 'permission-denied' || code == 'unauthorized') {
+      return error.plugin.contains('storage')
+          ? 'Firebase Storage chưa cho phép tải avatar. Hãy deploy storage.rules mới.'
+          : 'Firestore chưa cho phép cập nhật hồ sơ. Hãy deploy firestore.rules mới.';
+    }
+    if (code == 'bucket-not-found' || code == 'object-not-found') {
+      return 'Firebase Storage chưa được khởi tạo đúng cho project.';
+    }
+    if (code == 'unauthenticated') {
+      return 'Phiên tài khoản khách đã hết hạn. Hãy đăng nhập lại.';
+    }
+    if (code == 'network-request-failed' ||
+        code == 'unavailable' ||
+        code == 'retry-limit-exceeded') {
+      return 'Không kết nối được Firebase. Kiểm tra mạng và thử lại.';
+    }
+    return 'Firebase chưa lưu được hồ sơ (${error.code}). Hãy thử lại.';
   }
 
   Future<void> _pickAvatar() async {
@@ -640,7 +690,7 @@ class HelpScreen extends StatelessWidget {
         ),
         (
           'Dữ liệu của tôi được lưu ở đâu?',
-          'Phiên khách, hồ sơ cơ bản và báo cáo văn bản dùng Firebase. Thông tin cá nhân chỉnh sửa, tùy chọn và lịch hẹn demo lưu trên thiết bị.',
+          'Phiên khách, hồ sơ cá nhân, ảnh đại diện và báo cáo văn bản dùng Firebase. Tùy chọn và lịch hẹn demo lưu trên thiết bị.',
         ),
       ])
         Card(
@@ -691,7 +741,7 @@ class PolicyScreen extends StatelessWidget {
       ),
       Text(
         privacy
-            ? 'Ứng dụng dùng tài khoản khách Firebase. Hồ sơ cơ bản và báo cáo được lưu trên Firebase, giới hạn truy cập theo tài khoản. Một số tùy chọn và lịch hẹn thử nghiệm lưu trên thiết bị. Không nhập dữ liệu nhạy cảm hoặc thông tin thanh toán vào bản demo.'
+            ? 'Ứng dụng dùng tài khoản khách Firebase. Hồ sơ cá nhân, ảnh đại diện và báo cáo được lưu trên Firebase, giới hạn truy cập theo tài khoản. Một số tùy chọn và lịch hẹn thử nghiệm lưu trên thiết bị. Không nhập dữ liệu nhạy cảm hoặc thông tin thanh toán vào bản demo.'
             : 'Đăng thông tin trung thực, mô tả rõ tình trạng món đồ. Tôn trọng người khác, giữ đúng lịch hẹn và không đăng hàng cấm. Gặp tại nơi công cộng, kiểm tra món đồ trước khi trả tiền. Báo cáo hành vi đáng ngờ qua chức năng Báo cáo.',
         style: const TextStyle(height: 1.8),
       ),

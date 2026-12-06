@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:reloop_campus/core/theme/app_theme.dart';
 import 'package:reloop_campus/features/account/application/account_store.dart';
+import 'package:reloop_campus/features/account/domain/account_profile.dart';
+import 'package:reloop_campus/features/account/domain/account_profile_repository.dart';
 import 'package:reloop_campus/features/account/presentation/account_screens.dart';
 import 'package:reloop_campus/features/account/presentation/appointment_screens.dart';
 import 'package:reloop_campus/features/marketplace/data/mock_listing_repository.dart';
@@ -46,6 +48,80 @@ void main() {
       expect(store.privacy['school'], false);
       expect(store.supportRequests.single['topic'], 'Tài khoản');
       expect(store.appointments.single.title, 'Book');
+    },
+  );
+  test('remote profile replaces cache and profile updates sync back', () async {
+    final repository = _MemoryProfileRepository(
+      const AccountProfile(
+        displayName: 'Tên trên Firestore',
+        university: 'Đại học ReLoop',
+        dorm: 'KTX A',
+        bio: 'Sống xanh mỗi ngày',
+        avatarUrl: 'https://example.com/old-avatar.jpg',
+      ),
+    );
+    final store = AccountStore();
+
+    await store.load('firebase-user', profileRepository: repository);
+
+    expect(store.name, 'Tên trên Firestore');
+    expect(store.university, 'Đại học ReLoop');
+    expect(store.avatarPath, 'https://example.com/old-avatar.jpg');
+
+    await store.saveProfile(
+      name: 'Tên đã cập nhật',
+      university: 'Đại học Xanh',
+      dorm: 'Thư viện',
+      bio: 'Ưu tiên tái sử dụng',
+      avatarPath: 'C:/temp/new-avatar.png',
+    );
+
+    expect(repository.uploadedPath, 'C:/temp/new-avatar.png');
+    expect(repository.saved?.displayName, 'Tên đã cập nhật');
+    expect(
+      repository.saved?.avatarUrl,
+      'https://example.com/uploaded-avatar.png',
+    );
+    expect(store.avatarPath, 'https://example.com/uploaded-avatar.png');
+
+    final reloaded = AccountStore();
+    await reloaded.load('firebase-user', profileRepository: repository);
+    expect(reloaded.name, 'Tên đã cập nhật');
+    expect(reloaded.avatarPath, 'https://example.com/uploaded-avatar.png');
+  });
+  test('new Firebase user receives a complete default profile', () async {
+    final repository = _MemoryProfileRepository(null);
+    final store = AccountStore();
+
+    await store.load('new-firebase-user', profileRepository: repository);
+
+    expect(repository.saved, isNotNull);
+    expect(repository.saved!.displayName, 'Sinh viên ReLoop');
+    expect(repository.saved!.university, isEmpty);
+    expect(repository.saved!.avatarUrl, isEmpty);
+  });
+  test(
+    'missing cloud profile never blocks login and retries on save',
+    () async {
+      final repository = _RecoveringProfileRepository();
+      final store = AccountStore();
+
+      await store.load('deleted-profile-user', profileRepository: repository);
+
+      expect(store.name, 'Sinh viên ReLoop');
+      expect(store.hasProfileSyncError, isTrue);
+
+      repository.online = true;
+      await store.saveProfile(
+        name: 'Tài khoản đã khôi phục',
+        university: '',
+        dorm: '',
+        bio: '',
+        avatarPath: '',
+      );
+
+      expect(store.hasProfileSyncError, isFalse);
+      expect(repository.saved?.displayName, 'Tài khoản đã khôi phục');
     },
   );
   testWidgets('personal information validates then updates profile', (
@@ -170,4 +246,42 @@ void main() {
       );
     }
   });
+}
+
+class _MemoryProfileRepository implements AccountProfileRepository {
+  _MemoryProfileRepository(this.saved);
+
+  AccountProfile? saved;
+  String? uploadedPath;
+
+  @override
+  Future<AccountProfile?> load(String uid) async => saved;
+
+  @override
+  Future<void> save(String uid, AccountProfile profile) async {
+    saved = profile;
+  }
+
+  @override
+  Future<String> uploadAvatar(String uid, String localPath) async {
+    uploadedPath = localPath;
+    return 'https://example.com/uploaded-avatar.png';
+  }
+}
+
+class _RecoveringProfileRepository implements AccountProfileRepository {
+  bool online = false;
+  AccountProfile? saved;
+
+  @override
+  Future<AccountProfile?> load(String uid) async => null;
+
+  @override
+  Future<void> save(String uid, AccountProfile profile) async {
+    if (!online) throw StateError('permission-denied');
+    saved = profile;
+  }
+
+  @override
+  Future<String> uploadAvatar(String uid, String localPath) async => localPath;
 }
