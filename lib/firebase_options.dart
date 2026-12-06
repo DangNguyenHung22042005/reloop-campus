@@ -6,5 +6,6 @@ class DefaultFirebaseOptions {
     appId: '1:1026259352654:android:3bf00901d4efa8e502d71f',
     messagingSenderId: '1026259352654',
     projectId: 'reloop-campus-23it042',
+    storageBucket: 'reloop-campus-23it042.firebasestorage.app',
   );
 }

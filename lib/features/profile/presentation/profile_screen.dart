@@ -12,6 +12,7 @@ import '../../marketplace/presentation/saved_listings_screen.dart';
 import '../../listing/presentation/my_listings_screen.dart';
 import '../../messaging/application/messaging_store.dart';
 import '../../safety/application/report_store.dart';
+import '../../../core/widgets/product_photo.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -71,20 +72,29 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ),
                 alignment: Alignment.center,
-                child: Text(
-                  AccountStore.instance.name.trim().isEmpty
-                      ? 'R'
-                      : AccountStore.instance.name
-                            .trim()
-                            .characters
-                            .first
-                            .toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
+                child: AccountStore.instance.avatarPath.isEmpty
+                    ? Text(
+                        AccountStore.instance.name.trim().isEmpty
+                            ? 'R'
+                            : AccountStore.instance.name
+                                  .trim()
+                                  .characters
+                                  .first
+                                  .toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      )
+                    : ClipOval(
+                        child: ProductPhoto(
+                          imageUrl: AccountStore.instance.avatarPath,
+                          width: 92,
+                          height: 92,
+                          borderRadius: 46,
+                        ),
+                      ),
               ),
             ),
             const SizedBox(height: 8),
@@ -114,6 +124,14 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
+            if (AccountStore.instance.hasProfileSyncError) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Đang dùng hồ sơ trên thiết bị · sẽ thử đồng bộ lại khi bạn lưu',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10, color: AppColors.amber),
+              ),
+            ],
             const SizedBox(height: 10),
             Text(
               [
