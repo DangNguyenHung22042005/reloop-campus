@@ -33,13 +33,10 @@ service cloud.firestore {
    }
 
    function validCreatedAtMigration() {
-    return (
-      resource.data.keys().hasAll(['createdAt'])
-      && request.resource.data.createdAt == resource.data.createdAt
-    ) || (
-      !resource.data.keys().hasAny(['createdAt'])
-      && request.resource.data.createdAt == request.time
-    );
+    let previousCreatedAt = resource.data.get('createdAt', null);
+    return previousCreatedAt == null
+      ? request.resource.data.createdAt == request.time
+      : request.resource.data.createdAt == previousCreatedAt;
    }
   }
   match /reports/{id} {
