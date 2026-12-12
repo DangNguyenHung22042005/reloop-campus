@@ -11,73 +11,43 @@ class ProductPhoto extends StatelessWidget {
     this.width,
     this.height,
     this.borderRadius = 18,
+    this.backgroundColor = AppColors.mint,
+    this.fit = BoxFit.cover,
   });
 
   final String imageUrl;
   final double? width;
   final double? height;
   final double borderRadius;
+  final Color backgroundColor;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
+    final uri = Uri.tryParse(imageUrl);
+    final ImageProvider provider = switch (uri?.scheme) {
+      'http' || 'https' => NetworkImage(imageUrl),
+      _ when imageUrl.startsWith('assets/') => AssetImage(imageUrl),
+      _ => FileImage(File(imageUrl)),
+    };
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: imageUrl.startsWith('http')
-          ? Image.network(
-              imageUrl,
-              width: width,
-              height: height,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                return _ImageFallback(
-                  width: width,
-                  height: height,
-                  showSpinner: true,
-                );
-              },
-              errorBuilder: (_, _, _) =>
-                  _ImageFallback(width: width, height: height),
-            )
-          : Image.file(
-              File(imageUrl),
-              width: width,
-              height: height,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  _ImageFallback(width: width, height: height),
+      child: ColoredBox(
+        color: backgroundColor,
+        child: Image(
+          image: provider,
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (_, _, _) => SizedBox(
+            width: width,
+            height: height,
+            child: const Center(
+              child: Icon(Icons.inventory_2_outlined, color: AppColors.forest),
             ),
-    );
-  }
-}
-
-class _ImageFallback extends StatelessWidget {
-  const _ImageFallback({this.width, this.height, this.showSpinner = false});
-
-  final double? width;
-  final double? height;
-  final bool showSpinner;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      color: AppColors.blueSoft,
-      alignment: Alignment.center,
-      child: showSpinner
-          ? const SizedBox.square(
-              dimension: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: AppColors.blue,
-              ),
-            )
-          : const Icon(
-              Icons.inventory_2_outlined,
-              color: AppColors.blue,
-              size: 34,
-            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -9,111 +9,110 @@ class ListingGridCard extends StatelessWidget {
   const ListingGridCard({
     super.key,
     required this.listing,
-    required this.store,
     required this.onTap,
+    this.store,
   });
 
   final Listing listing;
-  final MarketplaceStore store;
   final VoidCallback onTap;
+  final MarketplaceStore? store;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Stack(
-            children: [
-              AspectRatio(
-                aspectRatio: 1.15,
-                child: Hero(
-                  tag: 'listing-${listing.id}',
-                  child: ProductPhoto(
-                    imageUrl: listing.imageUrls.first,
-                    borderRadius: 18,
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 10,
-                top: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .94),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    listing.primaryModeLabel,
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color:
-                          listing.exchangeModes.first == ExchangeMode.giveAway
-                          ? AppColors.green
-                          : AppColors.blue,
+    final color = listingPhotoTint(listing);
+    final subtitle = switch (listing.exchangeModes.firstOrNull) {
+      ExchangeMode.giveAway => 'Tặng',
+      ExchangeMode.swap => 'Đổi',
+      _ => listing.formattedPrice,
+    };
+    final marketplace = store;
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: marketplace == null ? 2.05 : 1.75,
+                  child: Hero(
+                    tag: 'listing-${listing.id}',
+                    child: ProductPhoto(
+                      imageUrl: listing.imageUrls.firstOrNull ?? '',
+                      borderRadius: 0,
+                      backgroundColor: color,
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                right: 8,
-                top: 8,
-                child: AnimatedBuilder(
-                  animation: store,
-                  builder: (_, _) => Material(
-                    color: Colors.white.withValues(alpha: .94),
-                    shape: const CircleBorder(),
-                    child: IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => store.toggleSaved(listing.id),
-                      icon: Icon(
-                        store.isSaved(listing.id)
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        size: 20,
-                        color: store.isSaved(listing.id)
-                            ? AppColors.red
-                            : AppColors.muted,
+                if (marketplace != null)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: AnimatedBuilder(
+                      animation: marketplace,
+                      builder: (_, _) => IconButton.filled(
+                        tooltip: 'Lưu món đồ',
+                        visualDensity: VisualDensity.compact,
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.paper,
+                          foregroundColor: AppColors.forest,
+                        ),
+                        onPressed: () => marketplace.toggleSaved(listing.id),
+                        icon: Icon(
+                          marketplace.isSaved(listing.id)
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 18,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            listing.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 5),
-          Text(
-            listing.formattedPrice,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: listing.price == null ? AppColors.green : AppColors.blue,
+              ],
             ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '${listing.distanceKm.toStringAsFixed(1)} km · ${listing.location}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(9, 4, 9, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    listing.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.forest,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
+
+Color listingPhotoTint(Listing listing) => switch (listing.id) {
+  'ergonomic-chair' => AppColors.lavender,
+  'ux-books' => AppColors.cream,
+  'mini-bike' => AppColors.coral,
+  _ => AppColors.mint,
+};
 
 class ListingListCard extends StatelessWidget {
   const ListingListCard({
@@ -133,10 +132,9 @@ class ListingListCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        height: 126,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.cream,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -144,9 +142,10 @@ class ListingListCard extends StatelessWidget {
             Hero(
               tag: 'listing-${listing.id}',
               child: ProductPhoto(
-                imageUrl: listing.imageUrls.first,
-                width: 108,
-                height: 106,
+                imageUrl: listing.imageUrls.firstOrNull ?? '',
+                width: 96,
+                height: 96,
+                backgroundColor: listingPhotoTint(listing),
                 borderRadius: 16,
               ),
             ),

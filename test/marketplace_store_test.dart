@@ -15,11 +15,11 @@ void main() {
   });
 
   test('search filters listings by title', () {
-    store.setQuery('giáo trình', addToHistory: true);
+    store.setQuery('nhập môn', addToHistory: true);
 
     expect(store.filteredListings, hasLength(1));
     expect(store.filteredListings.single.id, 'ux-books');
-    expect(store.searchHistory.first, 'giáo trình');
+    expect(store.searchHistory.first, 'nhập môn');
   });
 
   test('saved listing state is shared and reversible', () {

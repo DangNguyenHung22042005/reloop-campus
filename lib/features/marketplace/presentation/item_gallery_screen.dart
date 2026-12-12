@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
 import '../../../core/widgets/ui_helpers.dart';
+import '../../../core/widgets/v2_components.dart';
 import '../application/marketplace_store.dart';
 import '../domain/marketplace_models.dart';
+import 'widgets/listing_cards.dart';
 
 class ItemGalleryScreen extends StatefulWidget {
   const ItemGalleryScreen({
@@ -32,13 +34,11 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
     super.initState();
     _index = widget.initialIndex;
     _controller = PageController(initialPage: widget.initialIndex);
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
   }
 
   @override
   void dispose() {
     _controller.dispose();
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
     super.dispose();
   }
 
@@ -53,110 +53,157 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
   @override
   Widget build(BuildContext context) {
     final images = widget.listing.imageUrls;
-    return Scaffold(
-      backgroundColor: AppColors.navy,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+    final tint = listingPhotoTint(widget.listing);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppColors.forest,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 12, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'RELOOP / THƯ VIỆN ẢNH',
+                        style: const TextStyle(
+                          color: AppColors.lime,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Đóng thư viện ảnh',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.cream,
+                      ),
+                    ),
+                    AnimatedBuilder(
+                      animation: widget.store,
+                      builder: (_, _) => IconButton(
+                        onPressed: () =>
+                            widget.store.toggleSaved(widget.listing.id),
+                        icon: Icon(
+                          widget.store.isSaved(widget.listing.id)
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: widget.store.isSaved(widget.listing.id)
+                              ? AppColors.red
+                              : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    widget.listing.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: V2Typography.display.copyWith(
+                      color: AppColors.cream,
+                      fontSize: 30,
+                    ),
                   ),
-                  Expanded(
-                    child: Text(
-                      '${_index + 1} / ${images.length}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                '${images.isEmpty ? 0 : _index + 1} / ${images.length}',
+                style: const TextStyle(
+                  color: AppColors.lime,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: PageView.builder(
+                    controller: _controller,
+                    itemCount: images.length,
+                    onPageChanged: (index) => setState(() => _index = index),
+                    itemBuilder: (_, index) => Center(
+                      child: Hero(
+                        tag: index == 0
+                            ? 'listing-${widget.listing.id}'
+                            : 'listing-${widget.listing.id}-$index',
+                        child: ProductPhoto(
+                          imageUrl: images[index],
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                          backgroundColor: AppColors.forest,
+                          borderRadius: 18,
+                        ),
                       ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: () =>
-                        DemoNotice.show(context, 'Đã sao chép liên kết demo'),
-                    icon: const Icon(Icons.share_outlined, color: Colors.white),
+                ),
+              ),
+              SizedBox(
+                height: 92,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 14,
                   ),
-                  AnimatedBuilder(
-                    animation: widget.store,
-                    builder: (_, _) => IconButton(
-                      onPressed: () =>
-                          widget.store.toggleSaved(widget.listing.id),
-                      icon: Icon(
-                        widget.store.isSaved(widget.listing.id)
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        color: widget.store.isSaved(widget.listing.id)
-                            ? AppColors.red
-                            : Colors.white,
+                  scrollDirection: Axis.horizontal,
+                  itemCount: images.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (_, index) => GestureDetector(
+                    onTap: () => _jumpTo(index),
+                    child: Container(
+                      padding: EdgeInsets.all(index == _index ? 2 : 0),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: index == _index
+                            ? Border.all(color: AppColors.lime, width: 2)
+                            : null,
+                      ),
+                      child: ProductPhoto(
+                        imageUrl: images[index],
+                        width: 62,
+                        height: 62,
+                        borderRadius: 10,
+                        backgroundColor: tint,
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: PageView.builder(
-                controller: _controller,
-                itemCount: images.length,
-                onPageChanged: (index) => setState(() => _index = index),
-                itemBuilder: (_, index) => Center(
-                  child: Hero(
-                    tag: index == 0
-                        ? 'listing-${widget.listing.id}'
-                        : 'listing-${widget.listing.id}-$index',
-                    child: ProductPhoto(
-                      imageUrl: images[index],
-                      width: double.infinity,
-                      height: double.infinity,
-                      borderRadius: 0,
-                    ),
-                  ),
                 ),
               ),
-            ),
-            SizedBox(
-              height: 92,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 14,
-                ),
-                scrollDirection: Axis.horizontal,
-                itemCount: images.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (_, index) => GestureDetector(
-                  onTap: () => _jumpTo(index),
-                  child: Container(
-                    padding: EdgeInsets.all(index == _index ? 2 : 0),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: index == _index
-                          ? Border.all(color: Colors.white, width: 2)
-                          : null,
-                    ),
-                    child: ProductPhoto(
-                      imageUrl: images[index],
-                      width: 62,
-                      height: 62,
-                      borderRadius: 10,
-                    ),
-                  ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: V2ActionBar(
+          child: Row(
+            children: [
+              Expanded(
+                child: V2Button(
+                  label: 'Đóng',
+                  color: AppColors.cream,
+                  icon: Icons.close,
+                  onPressed: () => Navigator.pop(context),
                 ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(bottom: 22),
-              child: Text(
-                'Vuốt để xem thêm ảnh',
-                style: TextStyle(fontSize: 11, color: Color(0xFFCBD5E1)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: V2Button(
+                  label: 'Chia sẻ tin',
+                  icon: Icons.share_outlined,
+                  onPressed: () =>
+                      DemoNotice.show(context, 'Đã sao chép liên kết demo'),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

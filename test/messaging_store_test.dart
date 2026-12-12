@@ -38,7 +38,7 @@ void main() {
   test('opening a listing reuses or creates the correct conversation', () {
     final existingListing = listingRepository.getListingById('ux-books')!;
     final newListing = listingRepository.getListingById('lamp-clip')!;
-    final ownListing = listingRepository.getListingById('lamp-led')!;
+    final ownListing = listingRepository.getListingById('ergonomic-chair')!;
 
     final existing = messagingStore.openOrCreateForListing(existingListing);
     final created = messagingStore.openOrCreateForListing(newListing);
