@@ -25,8 +25,7 @@ class CreateListingScreen extends StatefulWidget {
 }
 
 class _CreateListingScreenState extends State<CreateListingScreen> {
-  static const _demoImage =
-      'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=1200&q=85';
+  static const _demoImage = 'assets/v2/lamp.webp';
 
   final _draft = CreateListingDraft();
   final _picker = ImagePicker();

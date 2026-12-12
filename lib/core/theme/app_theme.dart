@@ -4,17 +4,29 @@ import 'app_colors.dart';
 
 abstract final class AppTheme {
   static ThemeData get light {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.blue,
-      brightness: Brightness.light,
-      surface: AppColors.card,
-    );
+    final colorScheme =
+        ColorScheme.fromSeed(
+          seedColor: AppColors.forest,
+          brightness: Brightness.light,
+          surface: AppColors.card,
+        ).copyWith(
+          primary: AppColors.forest,
+          secondary: AppColors.forest,
+          secondaryContainer: AppColors.lime,
+          onSecondaryContainer: AppColors.forest,
+          onSurface: AppColors.navy,
+        );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.background,
-      fontFamily: 'sans-serif',
+      fontFamily: 'Inter',
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppColors.paper,
+        foregroundColor: AppColors.navy,
+        surfaceTintColor: Colors.transparent,
+      ),
       textTheme: const TextTheme(
         headlineLarge: TextStyle(
           fontSize: 28,
@@ -49,7 +61,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: const Color(0xFFFBF8F0),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
@@ -72,12 +84,10 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.blue,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.forest,
+          foregroundColor: AppColors.cream,
           minimumSize: const Size.fromHeight(52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
+          shape: const StadiumBorder(),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
