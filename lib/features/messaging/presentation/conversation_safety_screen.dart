@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -46,7 +48,7 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.block_rounded, color: AppColors.red),
+          icon: Icon(Icons.block_rounded, color: context.alertTone),
           title: Text('Chặn ${conversation.participant.displayName}?'),
           content: const Text(
             'Hai bên sẽ không thể tiếp tục nhắn tin trên mọi tin đăng.',
@@ -58,7 +60,10 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
               child: const Text('Hủy'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.palette.error,
+                foregroundColor: context.palette.onError,
+              ),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: const Text('Chặn'),
             ),
@@ -147,18 +152,18 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.palette.surface,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
                         children: [
                           CircleAvatar(
                             radius: 28,
-                            backgroundColor: AppColors.blueSoft,
+                            backgroundColor: context.panel(AppColors.blueSoft),
                             child: Text(
                               participant.initials,
-                              style: const TextStyle(
-                                color: AppColors.blue,
+                              style: TextStyle(
+                                color: context.palette.primary,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -201,7 +206,7 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                       icon: conversation.isBlocked
                           ? Icons.lock_open_rounded
                           : Icons.block_rounded,
-                      color: AppColors.red,
+                      color: context.alertTone,
                       title: conversation.isBlocked
                           ? 'Bỏ chặn ${participant.displayName}'
                           : 'Chặn ${participant.displayName}',
@@ -235,7 +240,7 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                         value: _quickReasons.contains(reason),
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
-                        activeColor: AppColors.red,
+                        activeColor: context.alertTone,
                         title: Text(
                           reason.label,
                           style: const TextStyle(
@@ -254,12 +259,15 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.blueSoft,
+                        color: context.panel(AppColors.blueSoft),
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
-                          Icon(Icons.shield_outlined, color: AppColors.blue),
+                          Icon(
+                            Icons.shield_outlined,
+                            color: context.palette.primary,
+                          ),
                           SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -279,7 +287,10 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 10, 22, 18),
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.palette.error,
+                    foregroundColor: context.palette.onError,
+                  ),
                   onPressed: _sending || _quickReasons.isEmpty
                       ? null
                       : () => _submitQuickReport(conversation),
@@ -301,14 +312,14 @@ class _VerifiedBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      color: AppColors.greenSoft,
+      color: context.panel(AppColors.greenSoft),
       borderRadius: BorderRadius.circular(99),
     ),
-    child: const Text(
+    child: Text(
       'Đã xác minh',
       style: TextStyle(
         fontSize: 9,
-        color: AppColors.green,
+        color: context.positive,
         fontWeight: FontWeight.w800,
       ),
     ),
@@ -337,12 +348,14 @@ class _SafetyAction extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color == AppColors.red ? const Color(0xFFFFE7E7) : Colors.white,
+        color: color == context.alertTone
+            ? context.panel(AppColors.peach)
+            : context.palette.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: color == AppColors.red
+          color: color == context.alertTone
               ? const Color(0xFFFFCACA)
-              : AppColors.line,
+              : context.borderTone,
         ),
       ),
       child: Row(
@@ -364,12 +377,18 @@ class _SafetyAction extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 10, color: AppColors.muted),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: context.palette.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: context.palette.onSurfaceVariant,
+          ),
         ],
       ),
     ),

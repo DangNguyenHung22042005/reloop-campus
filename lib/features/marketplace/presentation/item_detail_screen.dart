@@ -1,3 +1,5 @@
+import '../../../core/widgets/loading_surface.dart';
+import '../../../core/theme/appearance.dart';
 import '../../account/presentation/account_screens.dart';
 import '../../account/application/account_store.dart';
 import '../../deals/deal_screens.dart';
@@ -26,10 +28,12 @@ class ItemDetailScreen extends StatefulWidget {
     super.key,
     required this.listing,
     required this.store,
+    this.coverTag,
     this.messagingStore,
     this.reportStore,
   });
 
+  final String? coverTag;
   final Listing listing;
   final MarketplaceStore store;
   final MessagingStore? messagingStore;
@@ -83,6 +87,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ItemGalleryScreen(
+          coverTag: widget.coverTag,
           onCondition: _condition,
           listing: _live ?? widget.listing,
           store: widget.store,
@@ -95,11 +100,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     );
   }
 
-  void _openMoreSheet() {
+  void _openMoreSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -110,9 +115,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.share_outlined,
-                  color: AppColors.blue,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 title: const Text('Chia sẻ tin đăng'),
                 onTap: () {
@@ -181,7 +186,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
-    builder: (_, _) => _details(context),
+    builder: (ctx, _) => HeroMode(
+      enabled: !MediaQuery.disableAnimationsOf(ctx),
+      child: _details(ctx),
+    ),
   );
   Widget _details(BuildContext context) {
     final listing = _live;
@@ -190,28 +198,33 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         appBar: AppBar(),
         body: Center(
           child: widget.store.busy
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.store.feedFailed)
-                      TextButton(
-                        onPressed: widget.store.sync,
-                        child: const Text('Thử tải lại tin'),
-                      )
-                    else ...[
-                      const Text('Tin đã ẩn, đã trao đổi hoặc đã xóa.'),
-                      if (widget.store.isSaved(widget.listing.id))
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: LoadingSurface(height: 240),
+                )
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.store.feedFailed || widget.store.syncFailed)
                         TextButton(
-                          onPressed: () => toggleListingSaved(
-                            context,
-                            widget.store,
-                            widget.listing.id,
+                          onPressed: widget.store.sync,
+                          child: const Text('Thử tải lại tin'),
+                        )
+                      else ...[
+                        const Text('Tin đã ẩn, đã trao đổi hoặc đã xóa.'),
+                        if (widget.store.isSaved(widget.listing.id))
+                          TextButton(
+                            onPressed: () => toggleListingSaved(
+                              context,
+                              widget.store,
+                              widget.listing.id,
+                            ),
+                            child: const Text('Bỏ lưu'),
                           ),
-                          child: const Text('Bỏ lưu'),
-                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
         ),
       );
@@ -228,191 +241,192 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: const Text('CHI TIẾT MÓN ĐỒ', style: V2Typography.eyebrow),
+        title: Text(
+          'CHI TIẾT MÓN ĐỒ',
+          style: V2Typography.eyebrow.copyWith(color: context.palette.primary),
+        ),
         actions: [
-          AnimatedBuilder(
-            animation: widget.store,
-            builder: (_, _) => IconButton(
-              tooltip: 'Lưu món đồ',
-              onPressed: () =>
-                  toggleListingSaved(context, widget.store, listing.id),
-              icon: Icon(
-                widget.store.isSaved(listing.id)
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                color: widget.store.isSaved(listing.id)
-                    ? AppColors.red
-                    : AppColors.forest,
-              ),
-            ),
-          ),
+          SaveHeart(store: widget.store, id: listing.id),
           IconButton(
             tooltip: 'Tuỳ chọn tin',
-            onPressed: _openMoreSheet,
+            onPressed: () => _openMoreSheet(context),
             icon: const Icon(Icons.more_horiz_rounded),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
-        children: [
-          if (!listing.published || listing.status != ListingStatus.active)
-            Text(
-              listing.status == ListingStatus.active
-                  ? 'Tin riêng tư · Lưu lại để công khai'
-                  : listing.statusLabel,
-            ),
-          AspectRatio(
-            aspectRatio: 1.21,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (images.isEmpty)
-                    ProductPhoto(imageUrl: '', backgroundColor: tint)
-                  else
-                    PageView.builder(
-                      controller: _pageController,
-                      itemCount: images.length,
-                      onPageChanged: (index) =>
-                          setState(() => _imageIndex = index),
-                      itemBuilder: (_, index) => GestureDetector(
-                        onTap: _openGallery,
-                        child: Hero(
-                          tag: index == 0
-                              ? 'listing-${listing.id}'
-                              : 'listing-${listing.id}-$index',
-                          child: ProductPhoto(
-                            imageUrl: images[index],
-                            backgroundColor: tint,
-                            borderRadius: 0,
+      body: RefreshIndicator(
+        onRefresh: widget.store.sync,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+          children: [
+            if (!listing.published || listing.status != ListingStatus.active)
+              Text(
+                listing.status == ListingStatus.active
+                    ? 'Tin riêng tư · Lưu lại để công khai'
+                    : listing.statusLabel,
+              ),
+            AspectRatio(
+              aspectRatio: 1.21,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (images.isEmpty)
+                      ProductPhoto(imageUrl: '', backgroundColor: tint)
+                    else
+                      PageView.builder(
+                        controller: _pageController,
+                        itemCount: images.length,
+                        onPageChanged: (index) =>
+                            setState(() => _imageIndex = index),
+                        itemBuilder: (_, index) => GestureDetector(
+                          onTap: _openGallery,
+                          child: Hero(
+                            tag: index == 0
+                                ? widget.coverTag ?? 'listing-${listing.id}'
+                                : 'listing-${listing.id}-$index',
+                            child: ProductPhoto(
+                              imageUrl: images[index],
+                              backgroundColor: tint,
+                              borderRadius: 0,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  if (listing.id == 'lamp-led' && _imageIndex == 0)
-                    const Positioned(
-                      top: 20,
-                      right: 20,
-                      child: IgnorePointer(child: V2ReuseSeal()),
-                    ),
-                  if (images.isNotEmpty)
-                    Positioned(
-                      left: 12,
-                      bottom: 12,
-                      child: ActionChip(
-                        avatar: const Icon(
-                          Icons.photo_library_outlined,
-                          size: 16,
-                        ),
-                        label: Text(
-                          '${(_imageIndex + 1).clamp(1, images.length).toString().padLeft(2, '0')} / ${images.length.toString().padLeft(2, '0')}',
-                        ),
-                        tooltip: 'Xem thư viện ảnh',
-                        onPressed: _openGallery,
-                        backgroundColor: AppColors.cream,
-                        side: BorderSide.none,
-                        shape: const StadiumBorder(),
+                    if (listing.id == 'lamp-led' && _imageIndex == 0)
+                      const Positioned(
+                        top: 20,
+                        right: 20,
+                        child: IgnorePointer(child: V2ReuseSeal()),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 5,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              V2Pill(label: listing.primaryModeLabel, color: AppColors.lime),
-              ActionChip(
-                onPressed: () => _condition(context),
-                avatar: const Icon(Icons.chevron_right_rounded, size: 16),
-                label: Text(listing.conditionLabel),
-                backgroundColor: AppColors.lavender,
-                side: BorderSide.none,
-                shape: const StadiumBorder(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          Text(
-            listing.title,
-            style: V2Typography.display.copyWith(fontSize: 34),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            listing.formattedPrice,
-            style: const TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              color: AppColors.forest,
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (listing.swapFor.isNotEmpty)
-            Text('Món muốn đổi · ${listing.swapFor}'),
-          if (listing.loanPeriod.isNotEmpty)
-            Text(
-              'Thời hạn · ${listing.loanPeriod}\nĐiều kiện trả · ${listing.returnTerms}',
-            ),
-          if (listing.availability.isNotEmpty)
-            Text('Giờ gặp · ${listing.availability.join(", ")}'),
-          Text(
-            listing.description,
-            style: Theme.of(context).textTheme.bodyLarge
-                ?.copyWith(color: AppColors.muted),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            margin: EdgeInsets.zero,
-            color: AppColors.lavender,
-            child: ListTile(
-              leading: V2Avatar(
-                label: sellerName,
-                imageUrl:
-                    profile?.avatarUrl ??
-                    (listing.seller.id == 'seller-maya'
-                        ? 'assets/v2/maya.webp'
-                        : listing.seller.avatarUrl),
-                size: 46,
-              ),
-              title: Text(
-                sellerName,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              subtitle: Text(
-                listing.seller.verified
-                    ? 'Người bán · Sinh viên đã xác minh'
-                    : 'Người bán',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => openAccountPage(
-                context,
-                SellerProfileScreen(
-                  seller: listing.seller,
-                  store: widget.store,
-                  messagingStore: widget.messagingStore,
-                  reportStore: widget.reportStore,
+                    if (images.isNotEmpty)
+                      Positioned(
+                        left: 12,
+                        bottom: 12,
+                        child: ActionChip(
+                          labelStyle: const TextStyle(color: AppColors.navy),
+                          iconTheme: const IconThemeData(
+                            color: AppColors.forest,
+                          ),
+                          avatar: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 16,
+                          ),
+                          label: Text(
+                            '${(_imageIndex + 1).clamp(1, images.length).toString().padLeft(2, '0')} / ${images.length.toString().padLeft(2, '0')}',
+                          ),
+                          tooltip: 'Xem thư viện ảnh',
+                          onPressed: _openGallery,
+                          backgroundColor: AppColors.cream,
+                          side: BorderSide.none,
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            margin: EdgeInsets.zero,
-            color: AppColors.mint,
-            child: ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: Text(
-                'Điểm hẹn: ${listing.location}',
-                style: Theme.of(context).textTheme.titleMedium,
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 5,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                V2Pill(label: listing.primaryModeLabel, color: AppColors.lime),
+                ActionChip(
+                  labelStyle: const TextStyle(color: AppColors.navy),
+                  iconTheme: const IconThemeData(color: AppColors.forest),
+                  onPressed: () => _condition(context),
+                  avatar: const Icon(Icons.chevron_right_rounded, size: 16),
+                  label: Text(listing.conditionLabel),
+                  backgroundColor: AppColors.lavender,
+                  side: BorderSide.none,
+                  shape: const StadiumBorder(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              listing.title,
+              style: V2Typography.display.copyWith(
+                fontSize: 34,
+                color: context.palette.onSurface,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 5),
+            Text(
+              listing.formattedPrice,
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+                color: context.palette.primary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (listing.swapFor.isNotEmpty)
+              Text('Món muốn đổi · ${listing.swapFor}'),
+            if (listing.loanPeriod.isNotEmpty)
+              Text(
+                'Thời hạn · ${listing.loanPeriod}\nĐiều kiện trả · ${listing.returnTerms}',
+              ),
+            if (listing.availability.isNotEmpty)
+              Text('Giờ gặp · ${listing.availability.join(", ")}'),
+            Text(
+              listing.description,
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: context.palette.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              margin: EdgeInsets.zero,
+              color: context.panel(AppColors.lavender),
+              child: ListTile(
+                leading: V2Avatar(
+                  label: sellerName,
+                  imageUrl:
+                      profile?.avatarUrl ??
+                      (listing.seller.id == 'seller-maya'
+                          ? 'assets/v2/maya.webp'
+                          : listing.seller.avatarUrl),
+                  size: 46,
+                ),
+                title: Text(
+                  sellerName,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                subtitle: Text(
+                  listing.seller.verified
+                      ? 'Người bán · Sinh viên đã xác minh'
+                      : 'Người bán',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => openAccountPage(
+                  context,
+                  SellerProfileScreen(
+                    seller: listing.seller,
+                    store: widget.store,
+                    messagingStore: widget.messagingStore,
+                    reportStore: widget.reportStore,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              color: context.panel(AppColors.mint),
+              child: ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: Text(
+                  'Điểm hẹn: ${listing.location}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: V2ActionBar(
         child: Row(

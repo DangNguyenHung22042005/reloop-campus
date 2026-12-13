@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -58,29 +59,10 @@ class ListingGridCard extends StatelessWidget {
                   Positioned(
                     top: 4,
                     right: 4,
-                    child: AnimatedBuilder(
-                      animation: marketplace,
-                      builder: (context, _) => IconButton.filled(
-                        tooltip: 'Lưu món đồ',
-                        visualDensity: VisualDensity.compact,
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.paper,
-                          foregroundColor: marketplace.isSaved(listing.id)
-                              ? AppColors.red
-                              : AppColors.forest,
-                        ),
-                        onPressed: () => toggleListingSaved(
-                          context,
-                          marketplace,
-                          listing.id,
-                        ),
-                        icon: Icon(
-                          marketplace.isSaved(listing.id)
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 18,
-                        ),
-                      ),
+                    child: SaveHeart(
+                      store: marketplace,
+                      id: listing.id,
+                      filled: true,
                     ),
                   ),
               ],
@@ -96,6 +78,7 @@ class ListingGridCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 12,
+                      color: AppColors.navy,
                       fontWeight: FontWeight.w800,
                       height: 1.2,
                     ),
@@ -187,7 +170,8 @@ class ListingListCard extends StatelessWidget {
                     listing.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: AppColors.navy),
                   ),
                   const SizedBox(height: 7),
                   Text(
@@ -210,20 +194,7 @@ class ListingListCard extends StatelessWidget {
                 ],
               ),
             ),
-            AnimatedBuilder(
-              animation: store,
-              builder: (_, _) => IconButton(
-                onPressed: () => toggleListingSaved(context, store, listing.id),
-                icon: Icon(
-                  store.isSaved(listing.id)
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: store.isSaved(listing.id)
-                      ? AppColors.red
-                      : AppColors.forest,
-                ),
-              ),
-            ),
+            SaveHeart(store: store, id: listing.id, outline: AppColors.forest),
           ],
         ),
       ),
@@ -239,4 +210,60 @@ Future<void> toggleListingSaved(
   if (!await store.toggleSaved(id) && context.mounted) {
     DemoNotice.show(context, 'Chưa cập nhật được đồ đã lưu. Hãy thử lại.');
   }
+}
+
+class SaveHeart extends StatelessWidget {
+  const SaveHeart({
+    super.key,
+    required this.store,
+    required this.id,
+    this.filled = false,
+    this.outline,
+  });
+  final MarketplaceStore store;
+  final String id;
+  final bool filled;
+  final Color? outline;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      final saved = store.isSaved(id);
+      final reduced = MediaQuery.disableAnimationsOf(context);
+      final icon = Icon(
+        saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        color: saved
+            ? AppColors.red
+            : outline ??
+                  (filled
+                      ? AppColors.forest
+                      : Theme.of(context).colorScheme.onSurface),
+        size: filled ? 18 : null,
+      );
+      return IconButton(
+        tooltip: saved ? 'Bỏ lưu' : 'Lưu món đồ',
+        visualDensity: filled ? VisualDensity.compact : null,
+        style: filled
+            ? IconButton.styleFrom(backgroundColor: AppColors.paper)
+            : null,
+        onPressed: store.loading
+            ? null
+            : () {
+                if (!reduced) HapticFeedback.selectionClick();
+                toggleListingSaved(context, store, id);
+              },
+        icon: reduced
+            ? icon
+            : TweenAnimationBuilder<double>(
+                key: ValueKey((id, saved)),
+                tween: Tween(begin: .72, end: 1),
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutBack,
+                builder: (_, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: icon,
+              ),
+      );
+    },
+  );
 }

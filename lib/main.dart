@@ -1,19 +1,15 @@
+import 'core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'app/app.dart';
 import 'core/firebase/firebase_environment.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await FirebaseEnvironment.initialize();
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
+  await Future.wait([
+    FirebaseEnvironment.initialize(),
+    Appearance.current.restore(),
+  ]);
   runApp(const ReLoopCampusApp());
 }

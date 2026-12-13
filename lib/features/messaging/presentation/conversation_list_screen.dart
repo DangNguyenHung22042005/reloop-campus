@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -83,14 +85,16 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
                     onPressed: _toggleSearch,
                     icon: Icon(
                       _showSearch ? Icons.close_rounded : Icons.search_rounded,
-                      color: AppColors.navy,
+                      color: context.palette.onSurface,
                     ),
                   ),
                 ],
               ),
             ),
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
               child: _showSearch
                   ? Padding(
                       key: const ValueKey('search'),
@@ -121,11 +125,14 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
                           showCheckmark: false,
                           onSelected: (_) =>
                               widget.messagingStore.setFilter(filter),
-                          selectedColor: AppColors.blueSoft,
+                          selectedColor: context.panel(AppColors.blueSoft),
+                          labelStyle: TextStyle(
+                            color: context.palette.onSurface,
+                          ),
                           side: BorderSide(
                             color: widget.messagingStore.filter == filter
-                                ? AppColors.blue
-                                : AppColors.line,
+                                ? context.palette.primary
+                                : context.borderTone,
                           ),
                           label: Text(switch (filter) {
                             ConversationFilter.all => 'Tất cả',
@@ -213,16 +220,16 @@ class _ConversationTile extends StatelessWidget {
               CircleAvatar(
                 radius: 28,
                 backgroundColor: conversation.unreadCount > 0
-                    ? AppColors.blueSoft
-                    : AppColors.greenSoft,
+                    ? context.panel(AppColors.blueSoft)
+                    : context.panel(AppColors.greenSoft),
                 child: Text(
                   conversation.participant.initials,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     color: conversation.unreadCount > 0
-                        ? AppColors.blue
-                        : AppColors.green,
+                        ? context.palette.primary
+                        : context.positive,
                   ),
                 ),
               ),
@@ -245,9 +252,9 @@ class _ConversationTile extends StatelessWidget {
                     ),
                     Text(
                       _timeLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
-                        color: AppColors.muted,
+                        color: context.palette.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -257,20 +264,20 @@ class _ConversationTile extends StatelessWidget {
                   listingTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.blue,
+                    color: context.palette.primary,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Row(
                   children: [
                     if (conversation.isMuted) ...[
-                      const Icon(
+                      Icon(
                         Icons.notifications_off_outlined,
                         size: 14,
-                        color: AppColors.muted,
+                        color: context.palette.onSurfaceVariant,
                       ),
                       const SizedBox(width: 4),
                     ],
@@ -282,8 +289,8 @@ class _ConversationTile extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           color: conversation.unreadCount > 0
-                              ? AppColors.text
-                              : AppColors.muted,
+                              ? context.palette.onSurface
+                              : context.palette.onSurfaceVariant,
                           fontWeight: conversation.unreadCount > 0
                               ? FontWeight.w700
                               : FontWeight.w400,
@@ -326,13 +333,17 @@ class _EmptyConversations extends StatelessWidget {
   const _EmptyConversations();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => SingleChildScrollView(
     child: Padding(
       padding: EdgeInsets.all(32),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.forum_outlined, size: 58, color: AppColors.muted),
+          Icon(
+            Icons.forum_outlined,
+            size: 58,
+            color: context.palette.onSurfaceVariant,
+          ),
           SizedBox(height: 14),
           Text(
             'Chưa có cuộc trò chuyện phù hợp',
@@ -342,7 +353,10 @@ class _EmptyConversations extends StatelessWidget {
           Text(
             'Hãy mở một sản phẩm và nhắn tin cho người bán.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: AppColors.muted),
+            style: TextStyle(
+              fontSize: 12,
+              color: context.palette.onSurfaceVariant,
+            ),
           ),
         ],
       ),

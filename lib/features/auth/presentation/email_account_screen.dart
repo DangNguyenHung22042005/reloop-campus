@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/firebase/firebase_session.dart';
@@ -105,10 +107,13 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: context.panel(AppColors.cream),
       appBar: AppBar(
-        backgroundColor: AppColors.cream,
-        title: const Text('RELOOP CAMPUS', style: V2Typography.eyebrow),
+        backgroundColor: context.panel(AppColors.cream),
+        title: Text(
+          'RELOOP CAMPUS',
+          style: V2Typography.eyebrow.copyWith(color: context.palette.primary),
+        ),
       ),
       body: SafeArea(
         top: false,
@@ -178,7 +183,7 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
                       _error ?? _notice!,
                       style: TextStyle(
                         color: _error == null
-                            ? AppColors.forest
+                            ? context.palette.primary
                             : Theme.of(context).colorScheme.error,
                       ),
                     ),
@@ -186,8 +191,8 @@ class _EmailAccountScreenState extends State<EmailAccountScreen> {
                 const SizedBox(height: 18),
                 V2Button(
                   label: _busy ? 'Đang xử lý…' : _title,
-                  color: AppColors.forest,
-                  foreground: AppColors.cream,
+                  color: context.palette.primary,
+                  foreground: context.palette.onPrimary,
                   onPressed: _busy ? null : _submit,
                 ),
                 if (widget.action == EmailAction.signIn) ...[

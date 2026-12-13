@@ -1,3 +1,5 @@
+import '../../../core/widgets/loading_surface.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -28,11 +30,16 @@ class HomeScreen extends StatelessWidget {
   final ReportStore reportStore;
   final ValueChanged<String> onSearchTap;
 
-  void _openDetail(BuildContext context, Listing listing) {
+  void _openDetail(
+    BuildContext context,
+    Listing listing, {
+    bool spotlight = false,
+  }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ItemDetailScreen(
           listing: listing,
+          coverTag: spotlight ? 'spotlight-${listing.id}' : null,
           store: store,
           messagingStore: messagingStore,
           reportStore: reportStore,
@@ -70,10 +77,14 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
+              if (spotlight == null && store.busy && !store.syncFailed) ...[
+                const LoadingSurface(height: 196),
+                const SizedBox(height: 20),
+              ],
               if (spotlight != null) ...[
                 _Spotlight(
                   listing: spotlight,
-                  onTap: () => _openDetail(context, spotlight),
+                  onTap: () => _openDetail(context, spotlight, spotlight: true),
                 ),
                 const SizedBox(height: 20),
               ],
@@ -105,7 +116,10 @@ class HomeScreen extends StatelessWidget {
                       ),
                       label: Text(
                         label,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
                       ),
                     ),
                 ],
@@ -116,21 +130,44 @@ class HomeScreen extends StatelessWidget {
                 action: 'Xem thêm →',
                 onAction: () => onSearchTap('Tất cả'),
               ),
-              if (store.feedFailed || store.syncFailed)
-                TextButton.icon(
-                  onPressed: store.sync,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Chưa tải được bảng tin. Thử lại'),
-                ),
-              if (cards.isEmpty &&
-                  !store.busy &&
-                  !store.feedFailed &&
-                  !store.syncFailed)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    'Chưa có tin công khai. Bạn có thể đăng món đầu tiên ở tab Tạo tin.',
+              if (store.feedFailed ||
+                  store.syncFailed ||
+                  cards.isEmpty && !store.busy)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      children: [
+                        Icon(
+                          store.feedFailed || store.syncFailed
+                              ? Icons.cloud_off_outlined
+                              : Icons.eco_outlined,
+                          size: 32,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          store.feedFailed || store.syncFailed
+                              ? 'Chưa tải được bảng tin. Kiểm tra kết nối rồi thử lại.'
+                              : 'Chưa có tin công khai. Bạn có thể đăng món đầu tiên ở tab Tạo tin.',
+                          textAlign: TextAlign.center,
+                        ),
+                        TextButton.icon(
+                          onPressed: store.sync,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Thử lại'),
+                        ),
+                      ],
+                    ),
                   ),
+                ),
+              if (cards.isEmpty && store.busy && !store.syncFailed)
+                const Row(
+                  children: [
+                    Expanded(child: LoadingSurface()),
+                    SizedBox(width: 12),
+                    Expanded(child: LoadingSurface()),
+                  ],
                 ),
               for (var i = 0; i < cards.length; i += 2) ...[
                 Row(
@@ -152,7 +189,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (store.busy)
+              if (store.busy && cards.isNotEmpty)
                 const LinearProgressIndicator()
               else if (store.hasMoreHome && !store.feedFailed)
                 OutlinedButton(
@@ -266,9 +303,12 @@ class _Spotlight extends StatelessWidget {
               ),
               child: AspectRatio(
                 aspectRatio: .8,
-                child: ProductPhoto(
-                  imageUrl: listing.thumbnail,
-                  borderRadius: 17,
+                child: Hero(
+                  tag: 'spotlight-${listing.id}',
+                  child: ProductPhoto(
+                    imageUrl: listing.thumbnail,
+                    borderRadius: 17,
+                  ),
                 ),
               ),
             ),

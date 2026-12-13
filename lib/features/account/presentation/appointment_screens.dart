@@ -1,6 +1,7 @@
+import '../../../core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
 import '../../marketplace/domain/marketplace_models.dart';
 import '../application/account_store.dart';
@@ -143,9 +144,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
       Card(
         child: ListTile(
-          leading: const Icon(
+          leading: Icon(
             Icons.calendar_month_outlined,
-            color: AppColors.blue,
+            color: context.palette.primary,
           ),
           title: Text(_when),
           trailing: const Icon(Icons.chevron_right),
@@ -176,9 +177,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           decoration: const InputDecoration(labelText: 'Thanh toán trực tiếp'),
         ),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'Không chuyển tiền hoặc nhập thông tin ngân hàng trong bản demo.',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.palette.onSurfaceVariant),
         ),
         const SizedBox(height: 24),
       ],
@@ -215,8 +216,8 @@ class _ProductSummary extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   price,
-                  style: const TextStyle(
-                    color: AppColors.green,
+                  style: TextStyle(
+                    color: context.positive,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -325,7 +326,10 @@ class _InfoLine extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(
+            color: context.palette.onSurfaceVariant,
+            fontSize: 12,
+          ),
         ),
         const SizedBox(height: 5),
         Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -343,7 +347,7 @@ class AppointmentSuccessScreen extends StatelessWidget {
     title: 'Đã lưu lịch hẹn',
     children: [
       const SizedBox(height: 40),
-      const Icon(Icons.check_circle_rounded, size: 88, color: AppColors.green),
+      Icon(Icons.check_circle_rounded, size: 88, color: context.positive),
       const SizedBox(height: 24),
       Text(
         'Sẵn sàng cho vòng đời mới!',
@@ -421,14 +425,14 @@ class _AppointmentHistoryScreenState extends State<AppointmentHistoryScreen> {
           ),
           const SizedBox(height: 20),
           if (items.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 40),
               child: Column(
                 children: [
                   Icon(
                     Icons.event_note_outlined,
                     size: 60,
-                    color: AppColors.muted,
+                    color: context.palette.onSurfaceVariant,
                   ),
                   SizedBox(height: 16),
                   Text('Chưa có lịch hẹn trong mục này'),
@@ -523,8 +527,8 @@ class AppointmentDetailScreen extends StatelessWidget {
           title: appointment.statusLabel,
           text: 'Lịch hẹn · #${appointment.id}',
           color: appointment.status == 'cancelled'
-              ? AppColors.muted
-              : AppColors.green,
+              ? context.palette.onSurfaceVariant
+              : context.positive,
         ),
         _ProductSummary(
           title: appointment.title,

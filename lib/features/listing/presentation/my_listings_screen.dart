@@ -1,7 +1,10 @@
+import '../../../core/theme/appearance.dart';
 import '../../deals/deal_screens.dart';
 import '../../deals/deal_repository.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../../core/widgets/loading_surface.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
@@ -100,9 +103,9 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
+        icon: Icon(
           Icons.delete_outline_rounded,
-          color: AppColors.red,
+          color: context.alertTone,
           size: 34,
         ),
         title: const Text('Xóa tin đăng?'),
@@ -116,7 +119,10 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
             child: const Text('Giữ lại'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.error,
+              foregroundColor: context.palette.onError,
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Xóa tin'),
           ),
@@ -140,7 +146,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -159,7 +165,10 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.edit_outlined, color: AppColors.blue),
+                leading: Icon(
+                  Icons.edit_outlined,
+                  color: context.palette.primary,
+                ),
                 title: const Text('Chỉnh sửa tin đăng'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -178,28 +187,25 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                 )
               else
                 ListTile(
-                  leading: const Icon(
-                    Icons.replay_rounded,
-                    color: AppColors.green,
-                  ),
+                  leading: Icon(Icons.replay_rounded, color: context.positive),
                   title: const Text('Hiển thị lại tin'),
                   onTap: () => _changeStatus(listing, ListingStatus.active),
                 ),
               if (listing.status != ListingStatus.sold)
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.task_alt_rounded,
-                    color: AppColors.green,
+                    color: context.positive,
                   ),
                   title: const Text('Đánh dấu đã bán / trao đổi'),
                   onTap: () => _changeStatus(listing, ListingStatus.sold),
                 ),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppColors.red),
-                title: const Text(
+                leading: Icon(Icons.delete_outline, color: context.alertTone),
+                title: Text(
                   'Xóa tin đăng',
-                  style: TextStyle(color: AppColors.red),
+                  style: TextStyle(color: context.alertTone),
                 ),
                 onTap: () => _confirmDelete(listing),
               ),
@@ -241,9 +247,9 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                     IconButton(
                       tooltip: 'Tạo tin mới',
                       onPressed: _openCreate,
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.add_circle_outline_rounded,
-                        color: AppColors.blue,
+                        color: context.palette.primary,
                       ),
                     ),
                   ],
@@ -291,33 +297,49 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (widget.store.syncFailed)
+                TextButton.icon(
+                  onPressed: widget.store.sync,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Chưa tải được tin. Thử lại'),
+                ),
               Expanded(
-                child: listings.isEmpty
+                child: widget.store.loading && listings.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: LoadingSurface(),
+                      )
+                    : listings.isEmpty
                     ? _EmptyListings(filtered: _filter != null)
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-                        itemCount: listings.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 16),
-                        itemBuilder: (_, index) {
-                          final listing = listings[index];
-                          return _MyListingCard(
-                            listing: listing,
-                            onTap: () => listing.hold == null
-                                ? _openDetails(listing)
-                                : openDeal(
-                                    context,
-                                    DealRepository(listing.seller.id),
-                                    listing.hold!,
-                                  ),
-                            onMore: () => listing.hold == null
-                                ? _showActions(listing)
-                                : openDeal(
-                                    context,
-                                    DealRepository(listing.seller.id),
-                                    listing.hold!,
-                                  ),
-                          );
-                        },
+                    : RefreshIndicator(
+                        onRefresh: widget.store.sync,
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+                          itemCount: listings.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 16),
+                          itemBuilder: (_, index) {
+                            final listing = listings[index];
+                            return _MyListingCard(
+                              listing: listing,
+                              onTap: () => listing.hold == null
+                                  ? _openDetails(listing)
+                                  : openDeal(
+                                      context,
+                                      DealRepository(listing.seller.id),
+                                      listing.hold!,
+                                    ),
+                              onMore: () => listing.hold == null
+                                  ? _showActions(listing)
+                                  : openDeal(
+                                      context,
+                                      DealRepository(listing.seller.id),
+                                      listing.hold!,
+                                    ),
+                            );
+                          },
+                        ),
                       ),
               ),
             ],
@@ -349,10 +371,14 @@ class _FilterChip extends StatelessWidget {
       onSelected: (_) => onTap(),
       label: Text('$label ($count)'),
       showCheckmark: false,
-      selectedColor: AppColors.blueSoft,
-      side: BorderSide(color: selected ? AppColors.blue : AppColors.line),
+      selectedColor: context.panel(AppColors.blueSoft),
+      side: BorderSide(
+        color: selected ? context.palette.primary : context.borderTone,
+      ),
       labelStyle: TextStyle(
-        color: selected ? AppColors.blue : AppColors.muted,
+        color: selected
+            ? context.palette.primary
+            : context.palette.onSurfaceVariant,
         fontSize: 11,
         fontWeight: FontWeight.w700,
       ),
@@ -372,10 +398,10 @@ class _EmptyListings extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.inventory_2_outlined,
             size: 54,
-            color: AppColors.muted,
+            color: context.palette.onSurfaceVariant,
           ),
           const SizedBox(height: 14),
           Text(
@@ -383,10 +409,13 @@ class _EmptyListings extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Các tin đã đăng sẽ được quản lý tập trung tại đây.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
+            style: TextStyle(
+              color: context.palette.onSurfaceVariant,
+              fontSize: 12,
+            ),
           ),
         ],
       ),
@@ -405,10 +434,10 @@ class _MyListingCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onMore;
 
-  Color get _statusColor => switch (listing.status) {
-    ListingStatus.active => AppColors.green,
+  Color _statusTone(BuildContext context) => switch (listing.status) {
+    ListingStatus.active => context.positive,
     ListingStatus.hidden => AppColors.amber,
-    ListingStatus.sold => AppColors.muted,
+    ListingStatus.sold => context.palette.onSurfaceVariant,
   };
 
   IconData get _statusIcon => switch (listing.status) {
@@ -425,9 +454,9 @@ class _MyListingCard extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 146),
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.borderTone),
       ),
       child: Row(
         children: [
@@ -460,11 +489,11 @@ class _MyListingCard extends StatelessWidget {
                     InkWell(
                       onTap: onMore,
                       customBorder: const CircleBorder(),
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.all(5),
                         child: Icon(
                           Icons.more_horiz_rounded,
-                          color: AppColors.muted,
+                          color: context.palette.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -477,13 +506,13 @@ class _MyListingCard extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: _statusColor.withValues(alpha: .1),
+                    color: _statusTone(context).withValues(alpha: .1),
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(_statusIcon, size: 13, color: _statusColor),
+                      Icon(_statusIcon, size: 13, color: _statusTone(context)),
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
@@ -495,7 +524,7 @@ class _MyListingCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 9,
                             fontWeight: FontWeight.w800,
-                            color: _statusColor,
+                            color: _statusTone(context),
                           ),
                         ),
                       ),
@@ -505,10 +534,10 @@ class _MyListingCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   listing.formattedPrice,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.blue,
+                    color: context.palette.primary,
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -518,7 +547,10 @@ class _MyListingCard extends StatelessWidget {
                       : listing.status == ListingStatus.active
                       ? 'Sẵn sàng nhận đề nghị'
                       : 'Chạm ••• để quản lý tin',
-                  style: const TextStyle(fontSize: 10, color: AppColors.muted),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: context.palette.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),

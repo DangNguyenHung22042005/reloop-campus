@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+import '../../../core/widgets/loading_surface.dart';
 import '../../deals/deal_screens.dart';
 import '../../safety/domain/report_models.dart';
 import '../../safety/presentation/report_screen.dart';
@@ -52,11 +54,12 @@ class SellerProfileScreen extends StatelessWidget {
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
                 ),
-                Text(
-                  'Hồ sơ người bán',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                Expanded(
+                  child: Text(
+                    'Hồ sơ người bán',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
                 ),
-                const Spacer(),
                 IconButton(
                   onPressed: () => DemoNotice.show(context),
                   icon: const Icon(Icons.more_horiz_rounded),
@@ -102,15 +105,15 @@ class SellerProfileScreen extends StatelessWidget {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.greenSoft,
+                    color: context.panel(AppColors.greenSoft),
                     borderRadius: BorderRadius.circular(99),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Sinh viên đã xác minh',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.green,
+                      color: context.positive,
                     ),
                   ),
                 ),
@@ -126,17 +129,25 @@ class SellerProfileScreen extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _SellerStat(
-                  value: seller.rating.toStringAsFixed(1).replaceAll('.', ','),
-                  label: 'Đánh giá',
+                Expanded(
+                  child: _SellerStat(
+                    value: seller.rating
+                        .toStringAsFixed(1)
+                        .replaceAll('.', ','),
+                    label: 'Đánh giá',
+                  ),
                 ),
-                _SellerStat(
-                  value: '${seller.transactionCount}',
-                  label: 'Giao dịch',
+                Expanded(
+                  child: _SellerStat(
+                    value: '${seller.transactionCount}',
+                    label: 'Giao dịch',
+                  ),
                 ),
-                _SellerStat(
-                  value: '${seller.responseRate}%',
-                  label: 'Phản hồi',
+                Expanded(
+                  child: _SellerStat(
+                    value: '${seller.responseRate}%',
+                    label: 'Phản hồi',
+                  ),
                 ),
               ],
             ),
@@ -148,14 +159,14 @@ class SellerProfileScreen extends StatelessWidget {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 14),
-            const Row(
+            Row(
               children: [
                 Expanded(
                   child: _TrustBadge(
                     icon: Icons.shield_outlined,
                     label: 'Email trường',
-                    color: AppColors.blue,
-                    background: AppColors.blueSoft,
+                    color: context.palette.primary,
+                    background: context.panel(AppColors.blueSoft),
                   ),
                 ),
                 SizedBox(width: 10),
@@ -163,8 +174,8 @@ class SellerProfileScreen extends StatelessWidget {
                   child: _TrustBadge(
                     icon: Icons.check_rounded,
                     label: 'Giao dịch tốt',
-                    color: AppColors.green,
-                    background: AppColors.greenSoft,
+                    color: context.positive,
+                    background: context.panel(AppColors.greenSoft),
                   ),
                 ),
                 SizedBox(width: 10),
@@ -173,7 +184,7 @@ class SellerProfileScreen extends StatelessWidget {
                     icon: Icons.star_border_rounded,
                     label: 'Được yêu thích',
                     color: AppColors.amber,
-                    background: AppColors.amberSoft,
+                    background: context.panel(AppColors.amberSoft),
                   ),
                 ),
               ],
@@ -187,10 +198,10 @@ class SellerProfileScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.palette.surface,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -200,7 +211,10 @@ class SellerProfileScreen extends StatelessWidget {
                   SizedBox(height: 10),
                   Text(
                     'Minh Anh · ⭐⭐⭐⭐⭐',
-                    style: TextStyle(fontSize: 10, color: AppColors.muted),
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: context.palette.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -300,7 +314,7 @@ class _PublicSellerScreenState extends State<_PublicSellerScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.lavenderPaper,
+    backgroundColor: context.panel(AppColors.lavenderPaper),
     appBar: AppBar(
       title: const Text('Hồ sơ người bán'),
       actions: [
@@ -327,7 +341,10 @@ class _PublicSellerScreenState extends State<_PublicSellerScreen> {
       future: _profile,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Padding(
+            padding: EdgeInsets.all(20),
+            child: LoadingSurface(height: 200),
+          );
         }
         if (snapshot.hasError) {
           return Center(
@@ -406,19 +423,19 @@ class _SellerStat extends StatelessWidget {
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: AppColors.navy,
+            color: context.palette.onSurface,
           ),
         ),
         const SizedBox(height: 5),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
-            color: AppColors.muted,
+            color: context.palette.onSurfaceVariant,
           ),
         ),
       ],
@@ -442,7 +459,8 @@ class _TrustBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 94,
+      constraints: const BoxConstraints(minHeight: 94),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(18),

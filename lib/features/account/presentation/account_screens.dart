@@ -1,3 +1,4 @@
+import '../../../core/theme/appearance.dart';
 import '../../deals/deal_screens.dart';
 import '../../deals/deal_repository.dart';
 
@@ -70,7 +71,11 @@ class InfoCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: color, size: 32),
+        Icon(
+          icon,
+          color: color == AppColors.blue ? context.palette.primary : color,
+          size: 32,
+        ),
         const SizedBox(height: 12),
         Text(title, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
@@ -223,10 +228,10 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
-            color: AppColors.muted,
+            color: context.palette.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: 8),
@@ -247,7 +252,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.backdrop,
       title: const Text(
         'Chỉnh sửa hồ sơ',
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
@@ -328,12 +333,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                 max: 50,
                 required: true,
               ),
-              const Text(
+              Text(
                 'EMAIL TÀI KHOẢN',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.muted,
+                  color: context.palette.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 8),
@@ -342,9 +347,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
               _field('TRƯỜNG ĐẠI HỌC', _school, Icons.school_outlined),
               _field('KHU VỰC TRONG TRƯỜNG', _dorm, Icons.location_on_outlined),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Giới thiệu ngắn',
-                style: TextStyle(color: AppColors.muted, fontSize: 11),
+                style: TextStyle(
+                  color: context.palette.onSurfaceVariant,
+                  fontSize: 11,
+                ),
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -434,9 +442,9 @@ class _NotificationSettingsScreenState
     padding: const EdgeInsets.only(top: 18, bottom: 12),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 10,
-        color: AppColors.muted,
+        color: context.palette.onSurfaceVariant,
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -448,18 +456,20 @@ class _NotificationSettingsScreenState
     String subtitle, {
     bool green = false,
   }) => Container(
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: AppColors.line)),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: context.borderTone)),
     ),
     child: SwitchListTile(
       contentPadding: const EdgeInsets.symmetric(vertical: 8),
       secondary: CircleAvatar(
         radius: 18,
-        backgroundColor: green ? AppColors.greenSoft : AppColors.blueSoft,
+        backgroundColor: green
+            ? context.panel(AppColors.greenSoft)
+            : context.panel(AppColors.blueSoft),
         child: Icon(
           icon,
           size: 20,
-          color: green ? AppColors.green : AppColors.blue,
+          color: green ? context.positive : context.palette.primary,
         ),
       ),
       title: Text(
@@ -470,12 +480,15 @@ class _NotificationSettingsScreenState
         padding: const EdgeInsets.only(top: 5),
         child: Text(
           subtitle,
-          style: const TextStyle(fontSize: 10, color: AppColors.muted),
+          style: TextStyle(
+            fontSize: 10,
+            color: context.palette.onSurfaceVariant,
+          ),
         ),
       ),
       activeThumbColor: Colors.white,
-      activeTrackColor: AppColors.blue,
-      inactiveTrackColor: AppColors.line,
+      activeTrackColor: context.night ? AppColors.green : AppColors.blue,
+      inactiveTrackColor: context.borderTone,
       value: values[key]!,
       onChanged: busy ? null : (v) => setState(() => values[key] = v),
     ),
@@ -483,7 +496,7 @@ class _NotificationSettingsScreenState
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.backdrop,
       title: const Text(
         'Thông báo',
         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
@@ -547,7 +560,7 @@ class _NotificationSettingsScreenState
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.amberSoft,
+            color: context.panel(AppColors.amberSoft),
             borderRadius: BorderRadius.circular(16),
           ),
           child: const Row(
@@ -564,9 +577,12 @@ class _NotificationSettingsScreenState
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'Bản thử nghiệm chỉ lưu tùy chọn, chưa gửi thông báo đẩy.',
-          style: TextStyle(fontSize: 10, color: AppColors.muted),
+          style: TextStyle(
+            fontSize: 10,
+            color: context.palette.onSurfaceVariant,
+          ),
         ),
       ],
     ),
@@ -590,7 +606,10 @@ class VerificationScreen extends StatelessWidget {
           ),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.school_outlined, color: AppColors.blue),
+              leading: Icon(
+                Icons.school_outlined,
+                color: context.palette.primary,
+              ),
               title: const Text('Xác minh sinh viên'),
               subtitle: Text(
                 s.studentVerified
@@ -726,10 +745,10 @@ class HelpScreen extends StatelessWidget {
             openAccountPage(context, const PolicyScreen(privacy: true)),
       ),
       const SizedBox(height: 24),
-      const Center(
+      Center(
         child: Text(
           'RELOOP CAMPUS · Phiên bản đồ án',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(color: context.palette.onSurfaceVariant),
         ),
       ),
     ],
@@ -810,7 +829,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         children: [
           if (chat is CloudMessagingStore)
             ListTile(
-              tileColor: AppColors.lavender,
+              tileColor: context.panel(AppColors.lavender),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),

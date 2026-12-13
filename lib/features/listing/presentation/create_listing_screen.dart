@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+
 import 'dart:math' show Random;
 
 import 'package:firebase_core/firebase_core.dart';
@@ -178,7 +180,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.palette.surface,
       builder: (_) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
@@ -489,10 +491,10 @@ class _FlowHeader extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               '$step/6',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
-                color: AppColors.blue,
+                color: context.palette.primary,
               ),
             ),
           ],
@@ -503,8 +505,8 @@ class _FlowHeader extends StatelessWidget {
           child: LinearProgressIndicator(
             value: step / 6,
             minHeight: 6,
-            backgroundColor: AppColors.line,
-            color: AppColors.blue,
+            backgroundColor: context.borderTone,
+            color: context.palette.primary,
           ),
         ),
       ],
@@ -526,14 +528,14 @@ class _ModeStep extends StatelessWidget {
         Icons.sell_outlined,
         'Bán',
         'Đặt giá và nhận đề nghị mua',
-        AppColors.blue,
+        context.palette.primary,
       ),
       (
         ExchangeMode.giveAway,
         Icons.card_giftcard_rounded,
         'Tặng',
         'Chuyển miễn phí cho sinh viên khác',
-        AppColors.green,
+        context.positive,
       ),
       (
         ExchangeMode.swap,
@@ -547,7 +549,7 @@ class _ModeStep extends StatelessWidget {
         Icons.schedule_rounded,
         'Cho mượn',
         'Thiết lập thời hạn và điều kiện hoàn trả',
-        AppColors.purple,
+        (context.night ? AppColors.lavender : AppColors.purple),
       ),
     ];
     return ListView(
@@ -558,9 +560,12 @@ class _ModeStep extends StatelessWidget {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           'Có thể thay đổi lựa chọn trước khi xuất bản.',
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
+          style: TextStyle(
+            color: context.palette.onSurfaceVariant,
+            fontSize: 12,
+          ),
         ),
         const SizedBox(height: 22),
         ...items.map(
@@ -579,12 +584,16 @@ class _ModeStep extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.blueSoft,
+            color: context.panel(AppColors.blueSoft),
             borderRadius: BorderRadius.circular(16),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.info_outline_rounded, color: AppColors.blue, size: 20),
+              Icon(
+                Icons.info_outline_rounded,
+                color: context.palette.primary,
+                size: 20,
+              ),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -622,13 +631,17 @@ class _ChoiceCard extends StatelessWidget {
     onTap: onTap,
     borderRadius: BorderRadius.circular(18),
     child: AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: selected ? AppColors.blueSoft : Colors.white,
+        color: selected
+            ? context.panel(AppColors.blueSoft)
+            : context.palette.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: selected ? AppColors.blue : AppColors.line,
+          color: selected ? context.palette.primary : context.borderTone,
           width: selected ? 2 : 1,
         ),
       ),
@@ -654,7 +667,7 @@ class _ChoiceCard extends StatelessWidget {
             selected
                 ? Icons.radio_button_checked_rounded
                 : Icons.radio_button_off_rounded,
-            color: selected ? AppColors.blue : AppColors.line,
+            color: selected ? context.palette.primary : context.borderTone,
           ),
         ],
       ),
@@ -721,7 +734,7 @@ class _CategoryStep extends StatelessWidget {
               icon: item.$2,
               title: item.$3,
               subtitle: item.$4,
-              color: AppColors.blue,
+              color: context.palette.primary,
               onTap: () => onChanged(item.$1),
             ),
           ),
@@ -750,9 +763,9 @@ class _PhotosStep extends StatelessWidget {
     children: [
       Text('Thêm hình ảnh', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 5),
-      const Text(
+      Text(
         'Tối đa 5 ảnh. Chạm vào ảnh nhỏ để đặt làm bìa.',
-        style: TextStyle(fontSize: 12, color: AppColors.muted),
+        style: TextStyle(fontSize: 12, color: context.palette.onSurfaceVariant),
       ),
       const SizedBox(height: 20),
       if (paths.isEmpty)
@@ -793,13 +806,13 @@ class _PhotosStep extends StatelessWidget {
                   child: Container(
                     width: 82,
                     decoration: BoxDecoration(
-                      color: AppColors.blueSoft,
+                      color: context.panel(AppColors.blueSoft),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.blue),
+                      border: Border.all(color: context.palette.primary),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.add_photo_alternate_outlined,
-                      color: AppColors.blue,
+                      color: context.palette.primary,
                     ),
                   ),
                 );
@@ -823,10 +836,13 @@ class _PhotosStep extends StatelessWidget {
                       ),
                     ),
                     if (index == 0)
-                      const Positioned(
+                      Positioned(
                         bottom: 0,
                         left: 0,
-                        child: _Pill(label: 'Bìa', color: AppColors.forest),
+                        child: _Pill(
+                          label: 'Bìa',
+                          color: context.palette.primary,
+                        ),
                       ),
                   ],
                 ),
@@ -895,20 +911,20 @@ class _UploadBox extends StatelessWidget {
     child: Container(
       height: 260,
       decoration: BoxDecoration(
-        color: AppColors.blueSoft,
+        color: context.panel(AppColors.blueSoft),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.blue, width: 1.5),
+        border: Border.all(color: context.palette.primary, width: 1.5),
       ),
-      child: const Column(
+      child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           CircleAvatar(
             radius: 42,
-            backgroundColor: Colors.white,
+            backgroundColor: context.palette.surface,
             child: Icon(
               Icons.photo_camera_outlined,
               size: 38,
-              color: AppColors.blue,
+              color: context.palette.primary,
             ),
           ),
           SizedBox(height: 15),
@@ -917,13 +933,16 @@ class _UploadBox extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w800,
-              color: AppColors.blue,
+              color: context.palette.primary,
             ),
           ),
           SizedBox(height: 6),
           Text(
             'Tối đa 5 ảnh · PNG hoặc JPG',
-            style: TextStyle(fontSize: 11, color: AppColors.muted),
+            style: TextStyle(
+              fontSize: 11,
+              color: context.palette.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -962,7 +981,7 @@ class _RemovePhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.palette.surface,
     shape: const CircleBorder(),
     child: InkWell(
       customBorder: const CircleBorder(),
@@ -972,7 +991,7 @@ class _RemovePhoto extends StatelessWidget {
         child: Icon(
           Icons.close_rounded,
           size: compact ? 15 : 19,
-          color: AppColors.red,
+          color: context.alertTone,
         ),
       ),
     ),
@@ -989,10 +1008,10 @@ class _Tip extends StatelessWidget {
     width: 145,
     child: Row(
       children: [
-        const CircleAvatar(
+        CircleAvatar(
           radius: 10,
-          backgroundColor: AppColors.greenSoft,
-          child: Icon(Icons.check_rounded, size: 14, color: AppColors.green),
+          backgroundColor: context.panel(AppColors.greenSoft),
+          child: Icon(Icons.check_rounded, size: 14, color: context.positive),
         ),
         const SizedBox(width: 8),
         Flexible(
@@ -1110,13 +1129,16 @@ class _DetailsStep extends StatelessWidget {
       Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.blueSoft,
+          color: context.panel(AppColors.blueSoft),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: const Row(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.lightbulb_outline_rounded, color: AppColors.blue),
+            Icon(
+              Icons.lightbulb_outline_rounded,
+              color: context.palette.primary,
+            ),
             SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -1141,10 +1163,10 @@ class _FieldLabel extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 8),
     child: Text(
       value,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w800,
-        color: AppColors.muted,
+        color: context.palette.onSurfaceVariant,
       ),
     ),
   );
@@ -1216,14 +1238,14 @@ class _LocationStep extends StatelessWidget {
               icon: Icons.location_on_outlined,
               title: item.$1,
               subtitle: item.$2,
-              color: AppColors.blue,
+              color: context.palette.primary,
               onTap: () => onChanged(item.$1),
             ),
           ),
         ),
-        const Row(
+        Row(
           children: [
-            Icon(Icons.check_box_rounded, color: AppColors.blue),
+            Icon(Icons.check_box_rounded, color: context.palette.primary),
             SizedBox(width: 9),
             Expanded(
               child: Text(
@@ -1294,9 +1316,12 @@ class _AvailabilityStep extends StatelessWidget {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           'Chọn nhiều khung giờ để giao dịch nhanh hơn.',
-          style: TextStyle(fontSize: 12, color: AppColors.muted),
+          style: TextStyle(
+            fontSize: 12,
+            color: context.palette.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 24),
         GridView.count(
@@ -1314,10 +1339,14 @@ class _AvailabilityStep extends StatelessWidget {
               child: Container(
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: active ? AppColors.blueSoft : Colors.white,
+                  color: active
+                      ? context.panel(AppColors.blueSoft)
+                      : context.palette.surface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: active ? AppColors.blue : AppColors.line,
+                    color: active
+                        ? context.palette.primary
+                        : context.borderTone,
                     width: active ? 2 : 1,
                   ),
                 ),
@@ -1326,7 +1355,9 @@ class _AvailabilityStep extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: active ? AppColors.blue : AppColors.muted,
+                    color: active
+                        ? context.palette.primary
+                        : context.palette.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -1337,12 +1368,12 @@ class _AvailabilityStep extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.greenSoft,
+            color: context.panel(AppColors.greenSoft),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
             children: [
-              const Icon(Icons.calendar_month_outlined, color: AppColors.green),
+              Icon(Icons.calendar_month_outlined, color: context.positive),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1350,15 +1381,18 @@ class _AvailabilityStep extends StatelessWidget {
                   children: [
                     Text(
                       '${selected.length} khung giờ đã chọn',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        color: AppColors.green,
+                        color: context.positive,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Người mua có thể đề xuất thời gian khác.',
-                      style: TextStyle(fontSize: 10, color: AppColors.muted),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: context.palette.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -1466,14 +1500,14 @@ class _PreviewView extends StatelessWidget {
                   Expanded(
                     child: Text(
                       _price,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.green,
+                        color: context.positive,
                       ),
                     ),
                   ),
-                  _Pill(label: _modeLabel, color: AppColors.blue),
+                  _Pill(label: _modeLabel, color: context.palette.primary),
                 ],
               ),
               const SizedBox(height: 15),
@@ -1481,33 +1515,33 @@ class _PreviewView extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: _Pill(
                   label: draft.conditionLabel,
-                  color: AppColors.green,
+                  color: context.positive,
                 ),
               ),
               const SizedBox(height: 18),
               Text(
                 draft.description,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.5,
-                  color: AppColors.muted,
+                  color: context.palette.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 22),
               const Divider(),
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 'Điểm nhận đồ',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.muted,
+                  color: context.palette.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Icon(Icons.map_outlined, color: AppColors.blue),
+                  Icon(Icons.map_outlined, color: context.palette.primary),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1518,11 +1552,11 @@ class _PreviewView extends StatelessWidget {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'Điểm gặp an toàn trong khuôn viên',
                           style: TextStyle(
                             fontSize: 11,
-                            color: AppColors.muted,
+                            color: context.palette.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -1550,7 +1584,12 @@ class _PreviewView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),
           child: FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.green),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.positive,
+              foregroundColor: context.night
+                  ? AppColors.forest
+                  : AppColors.cream,
+            ),
             onPressed: onPublish,
             child: Text(
               onPublish == null
@@ -1606,10 +1645,10 @@ class PublishedListingView extends StatelessWidget {
   final VoidCallback onManage;
   final VoidCallback onCreateAnother;
 
-  Color get _statusColor => switch (listing.status) {
-    ListingStatus.active => AppColors.green,
+  Color _statusTone(BuildContext context) => switch (listing.status) {
+    ListingStatus.active => context.positive,
     ListingStatus.hidden => AppColors.amber,
-    ListingStatus.sold => AppColors.muted,
+    ListingStatus.sold => context.palette.onSurfaceVariant,
   };
 
   @override
@@ -1661,19 +1700,19 @@ class PublishedListingView extends StatelessWidget {
                       ? '${listing.title} đã được lưu với thông tin mới.'
                       : '${listing.title} đã xuất hiện trên bảng tin ReLoop và sẵn sàng nhận đề nghị.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     height: 1.5,
-                    color: AppColors.muted,
+                    color: context.palette.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 20),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.palette.surface,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.line),
+                    border: Border.all(color: context.borderTone),
                   ),
                   child: Row(
                     children: [
@@ -1697,9 +1736,9 @@ class PublishedListingView extends StatelessWidget {
                             const SizedBox(height: 7),
                             Text(
                               listing.formattedPrice,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.green,
+                                color: context.positive,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -1707,7 +1746,7 @@ class PublishedListingView extends StatelessWidget {
                               alignment: Alignment.centerLeft,
                               child: _Pill(
                                 label: listing.statusLabel,
-                                color: _statusColor,
+                                color: _statusTone(context),
                               ),
                             ),
                           ],
@@ -1720,7 +1759,10 @@ class PublishedListingView extends StatelessWidget {
                 const SizedBox(height: 16),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.green,
+                    backgroundColor: context.positive,
+                    foregroundColor: context.night
+                        ? AppColors.forest
+                        : AppColors.cream,
                   ),
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -1735,7 +1777,7 @@ class PublishedListingView extends StatelessWidget {
                   onPressed: onManage,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
-                    side: const BorderSide(color: AppColors.blue),
+                    side: BorderSide(color: context.palette.primary),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),

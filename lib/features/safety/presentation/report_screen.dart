@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -154,15 +156,18 @@ class _ReportScreenState extends State<ReportScreen> {
                   widget.targetLabel,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.blue,
+                  style: TextStyle(
+                    color: context.palette.primary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
+                Text(
                   'Người bị báo cáo sẽ không biết ai đã gửi phản hồi.',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.palette.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 22),
                 ..._reasons.map(
@@ -235,13 +240,13 @@ class _ReportScreenState extends State<ReportScreen> {
                               onTap: () =>
                                   setState(() => _attachments.removeAt(index)),
                               customBorder: const CircleBorder(),
-                              child: const CircleAvatar(
+                              child: CircleAvatar(
                                 radius: 11,
-                                backgroundColor: Colors.white,
+                                backgroundColor: context.palette.surface,
                                 child: Icon(
                                   Icons.close_rounded,
                                   size: 15,
-                                  color: AppColors.red,
+                                  color: context.alertTone,
                                 ),
                               ),
                             ),
@@ -254,12 +259,15 @@ class _ReportScreenState extends State<ReportScreen> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.blueSoft,
+                    color: context.panel(AppColors.blueSoft),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.info_outline_rounded, color: AppColors.blue),
+                      Icon(
+                        Icons.info_outline_rounded,
+                        color: context.palette.primary,
+                      ),
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -276,7 +284,10 @@ class _ReportScreenState extends State<ReportScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 10, 22, 18),
             child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.palette.error,
+                foregroundColor: context.palette.onError,
+              ),
               onPressed: _sending ? null : _submit,
               child: Text(_sending ? 'Đang gửi...' : 'Gửi báo cáo'),
             ),
@@ -306,10 +317,12 @@ class _ReasonCard extends StatelessWidget {
       duration: const Duration(milliseconds: 160),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: selected ? const Color(0xFFFFE7E7) : Colors.white,
+        color: selected
+            ? context.panel(AppColors.peach)
+            : context.palette.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: selected ? AppColors.red : AppColors.line,
+          color: selected ? context.alertTone : context.borderTone,
           width: selected ? 1.5 : 1,
         ),
       ),
@@ -319,7 +332,7 @@ class _ReasonCard extends StatelessWidget {
             selected
                 ? Icons.radio_button_checked_rounded
                 : Icons.radio_button_off_rounded,
-            color: selected ? AppColors.red : AppColors.line,
+            color: selected ? context.alertTone : context.borderTone,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -328,7 +341,10 @@ class _ReasonCard extends StatelessWidget {
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: context.palette.onSurfaceVariant,
+          ),
         ],
       ),
     ),

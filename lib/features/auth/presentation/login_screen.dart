@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/firebase/firebase_session.dart';
@@ -67,10 +69,13 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: context.panel(AppColors.cream),
       appBar: AppBar(
-        backgroundColor: AppColors.cream,
-        title: const Text('RELOOP CAMPUS', style: V2Typography.eyebrow),
+        backgroundColor: context.panel(AppColors.cream),
+        title: Text(
+          'RELOOP CAMPUS',
+          style: V2Typography.eyebrow.copyWith(color: context.palette.primary),
+        ),
       ),
       body: SafeArea(
         top: false,
@@ -80,10 +85,10 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             DecoratedBox(
               decoration: BoxDecoration(
-                color: AppColors.mint,
+                color: context.panel(AppColors.mint),
                 borderRadius: BorderRadius.circular(28),
               ),
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.all(18),
                 child: Row(
                   children: [
@@ -94,10 +99,17 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Text(
                             'KẾT NỐI SINH VIÊN',
-                            style: V2Typography.eyebrow,
+                            style: V2Typography.eyebrow.copyWith(
+                              color: context.palette.primary,
+                            ),
                           ),
                           SizedBox(height: 12),
-                          Text('Vào tài khoản', style: V2Typography.display),
+                          Text(
+                            'Vào tài khoản',
+                            style: V2Typography.display.copyWith(
+                              color: context.palette.onSurface,
+                            ),
+                          ),
                           SizedBox(height: 14),
                           Text('Kết nối với sinh viên trong trường bạn.'),
                         ],
@@ -142,8 +154,8 @@ class _LoginScreenState extends State<LoginScreen> {
             V2Button(
               label: 'Tiếp tục với email',
               icon: Icons.arrow_forward_rounded,
-              color: AppColors.forest,
-              foreground: AppColors.cream,
+              color: context.palette.primary,
+              foreground: context.palette.onPrimary,
               onPressed: _busy ? null : _continueWithEmail,
             ),
             const Padding(
