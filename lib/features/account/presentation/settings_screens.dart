@@ -1,3 +1,6 @@
+import '../../deals/community.dart';
+import '../../deals/deal_screens.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -19,37 +22,19 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   bool _busy = false;
   Future<void> _toggle(String key, bool value) async {
     if (_busy) return;
-    if (const {'name', 'school', 'avatar'}.contains(key)) {
-      setState(() => _busy = true);
-      try {
-        await s.setPublicVisibility(key, value);
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Chưa cập nhật được quyền hiển thị. Hãy thử lại.'),
-            ),
-          );
-        }
-      } finally {
-        if (mounted) setState(() => _busy = false);
-      }
-      return;
-    }
-    final previous = s.privacy[key];
-    setState(() => s.privacy[key] = value);
+    setState(() => _busy = true);
     try {
-      await s.save();
+      await s.setPublicVisibility(key, value);
     } catch (_) {
       if (mounted) {
-        setState(() {
-          if (previous == null) {
-            s.privacy.remove(key);
-          } else {
-            s.privacy[key] = previous;
-          }
-        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chưa cập nhật được quyền hiển thị. Hãy thử lại.'),
+          ),
+        );
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -118,17 +103,8 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         'Cho phép người khác xem ảnh của bạn trên trang người bán',
       ),
       _group('DỮ LIỆU & HOẠT ĐỘNG'),
-      _row(
-        'personalize',
-        Icons.favorite_outline,
-        'Cá nhân hóa đề xuất',
-        'Dùng lịch sử xem và lưu món đồ',
-      ),
-      _row(
-        'location',
-        Icons.location_on_outlined,
-        'Vị trí gần đúng',
-        'Chỉ dùng để tìm món đồ quanh trường',
+      const Text(
+        'Điểm sao hiển thị trên hồ sơ người bán. Chỉ hai bên đọc được nhận xét. Báo cáo tháng và huy hiệu chỉ hiển thị trong tài khoản của bạn.',
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -149,7 +125,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         onTap: () => showDialog<void>(
           context: context,
           builder: (c) => AlertDialog(
-            title: const Text('Quản lý tài khoản khách'),
+            title: const Text('Quản lý tài khoản'),
             content: const Text(
               'Bản thử nghiệm chưa hỗ trợ xóa tài khoản trong ứng dụng. Bạn có thể đăng xuất từ Hồ sơ. Không có dữ liệu nào bị xóa khi đóng thông báo này.',
             ),
@@ -176,7 +152,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       ),
       const SizedBox(height: 12),
       const Text(
-        'Các lựa chọn trong bản demo chỉ lưu trên thiết bị, chưa áp dụng cho hồ sơ công khai hoặc đề xuất.',
+        'Khi bạn ẩn thông tin, người khác sẽ thấy hồ sơ đã cập nhật khi tải lại. Ảnh đã tải về hoặc đường dẫn đã chia sẻ có thể vẫn còn.',
         style: TextStyle(fontSize: 11, color: AppColors.muted),
       ),
     ],
@@ -239,7 +215,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       final items = widget.store.blockedConversations
           .where(
             (c) => c.participant.displayName.toLowerCase().contains(
-              query.toLowerCase(),
+              query.trim().toLowerCase(),
             ),
           )
           .toList();
@@ -267,7 +243,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
               child: ListTile(
                 leading: CircleAvatar(child: Text(c.participant.initials)),
                 title: Text(c.participant.displayName),
-                subtitle: const Text('Đã chặn trong cuộc trò chuyện'),
+                subtitle: const Text('Đã chặn liên hệ'),
                 trailing: OutlinedButton(
                   onPressed: () async {
                     final ok = await showDialog<bool>(
@@ -307,7 +283,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           const InfoCard(
             icon: Icons.shield_outlined,
             title: 'Bạn kiểm soát cuộc trò chuyện',
-            text: 'Chặn áp dụng cho mọi cuộc trò chuyện giữa hai tài khoản. Lịch sử cũ vẫn được giữ lại.',
+            text: 'Chặn ngăn nhắn tin và đề nghị mới giữa hai bên. Giao dịch đang giữ món vẫn cần được hoàn tất hoặc hủy.',
           ),
         ],
       );
@@ -328,7 +304,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     (
       'Mua, bán và trao đổi',
       'Làm sao để đăng món đồ?',
-      'Chọn tab Tạo tin, thêm ảnh và thông tin, xem trước rồi đăng. Tin đăng hiện vẫn là dữ liệu thử nghiệm.',
+      'Chọn tab Tạo tin, thêm ảnh và thông tin, xem trước rồi đăng. Tin sẽ hiển thị sau khi tải ảnh và lưu thành công.',
     ),
     (
       'An toàn và xác minh',
@@ -338,17 +314,17 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     (
       'Cuộc hẹn và giao nhận',
       'Tôi có thể hủy cuộc hẹn không?',
-      'Mở Lịch sử giao dịch → chọn lịch hẹn → Hủy lịch hẹn. Người bán nhận cập nhật với lịch được tạo từ V2.5.',
+      'Mở Lịch sử giao dịch → chọn lịch hẹn → Hủy lịch trước khi giao. Hai bên sẽ thấy cùng trạng thái.',
     ),
     (
       'An toàn và xác minh',
       'Cách báo cáo một giao dịch có vấn đề?',
-      'Mở món đồ hoặc cuộc trò chuyện và chọn Báo cáo. Báo cáo văn bản sẽ được lưu khi gửi thành công.',
+      'Mở Lịch sử giao dịch → chọn giao dịch → Báo sự cố giao dịch. Chọn Theo dõi xử lý để xem kết quả.',
     ),
     (
       'Tác động và huy hiệu',
       'Khi nào tôi nhận được huy hiệu?',
-      'Huy hiệu hiện là mục tiêu tham khảo. Giao dịch mô phỏng chưa cấp huy hiệu thật.',
+      'Vào Hồ sơ → Góc sống xanh. Lượt đầu tiên hoàn tất mở khóa Khởi đầu xanh. Món mượn cần được trả và xác nhận.',
     ),
   ];
   @override
@@ -375,7 +351,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Bro cần hỗ trợ gì?',
+                'Bạn cần hỗ trợ gì?',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 20,
@@ -472,6 +448,12 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
           icon: const Icon(Icons.chat_bubble_outline),
           label: const Text('Liên hệ hỗ trợ'),
         ),
+        if (AccountStore.instance.cloudUid case final String uid)
+          TextButton(
+            onPressed: () =>
+                openAccountPage(context, TicketHistory(Community(uid))),
+            child: const Text('Theo dõi yêu cầu và sự cố'),
+          ),
         TextButton(
           onPressed: () =>
               openAccountPage(context, const PolicyScreen(privacy: false)),
@@ -499,41 +481,30 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
     super.dispose();
   }
 
+  String? ticket;
   Future<void> _submit() async {
-    if (!form.currentState!.validate()) return;
+    final uid = AccountStore.instance.cloudUid;
+    if (uid == null || busy || !form.currentState!.validate()) return;
     setState(() => busy = true);
-    final s = AccountStore.instance;
-    final item = {
-      'topic': topic!,
-      'details': text.text.trim(),
-      'createdAt': DateTime.now().toIso8601String(),
-    };
-    s.supportRequests.insert(0, item);
+    final api = Community(uid);
     try {
-      await s.save();
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Đã lưu yêu cầu demo'),
-          content: const Text(
-            'Yêu cầu được lưu trên thiết bị, chưa gửi tới đội hỗ trợ. Bạn có thể xem trong Dữ liệu trên thiết bị.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('Đã hiểu'),
-            ),
-          ],
-        ),
-      );
-      if (mounted) Navigator.pop(context);
+      ticket ??= api.ticketId();
+      await api.submit(ticket!, '$topic · ${text.text.trim()}');
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => TicketHistory(api)),
+        );
+      }
     } catch (_) {
-      s.supportRequests.remove(item);
       if (mounted) {
         setState(() => busy = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Không lưu được, hãy thử lại.')),
+          const SnackBar(
+            content: Text(
+              'Chưa xác nhận được yêu cầu. Kiểm tra mục Theo dõi trước khi gửi lại.',
+            ),
+          ),
         );
       }
     }
@@ -546,7 +517,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
       const InfoCard(
         icon: Icons.chat_bubble_outline,
         title: 'Đội ngũ ReLoop sẵn sàng hỗ trợ',
-        text: 'Mô tả vấn đề để chuẩn bị yêu cầu. Bản thử nghiệm chỉ lưu trên thiết bị.',
+        text: 'Chỉ bạn và người kiểm duyệt có thể đọc yêu cầu này.',
       ),
       Form(
         key: form,
@@ -578,7 +549,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
             TextFormField(
               controller: text,
               maxLines: 6,
-              maxLength: 1000,
+              maxLength: 450,
               decoration: const InputDecoration(
                 hintText: 'Mô tả vấn đề bạn đang gặp. Vui lòng không nhập mật khẩu hoặc thông tin nhạy cảm.',
               ),
@@ -595,9 +566,11 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
             ),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: AppColors.green),
-              onPressed: busy ? null : _submit,
+              onPressed: busy || AccountStore.instance.cloudUid == null
+                  ? null
+                  : _submit,
               icon: const Icon(Icons.send_outlined),
-              label: Text(busy ? 'Đang lưu...' : 'Lưu yêu cầu hỗ trợ demo'),
+              label: Text(busy ? 'Đang gửi…' : 'Gửi yêu cầu hỗ trợ'),
             ),
           ],
         ),

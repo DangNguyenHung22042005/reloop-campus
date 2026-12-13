@@ -11,6 +11,8 @@ import '../../core/widgets/v2_components.dart';
 import '../account/presentation/appointment_screens.dart';
 import '../marketplace/domain/marketplace_models.dart';
 import 'deal_repository.dart';
+import 'community.dart';
+part 'community_screens.dart';
 
 Widget _glyph(String name, {bool light = false}) => SvgPicture.asset(
   'assets/deals/$name.svg',
@@ -35,13 +37,20 @@ class _Page extends StatelessWidget {
     this.children, {
     this.actions = const [],
     this.offer = false,
+    this.section,
+    this.green = false,
   });
   final String title;
   final List<Widget> children, actions;
-  final bool offer;
+  final bool offer, green;
+  final String? section;
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: offer ? AppColors.lavenderPaper : AppColors.paper,
+    backgroundColor: green
+        ? const Color(0xffe8f4e3)
+        : offer
+        ? AppColors.lavenderPaper
+        : AppColors.paper,
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
@@ -58,9 +67,12 @@ class _Page extends StatelessWidget {
                 _glyph('spark'),
                 const SizedBox(width: 6),
               ],
-              Text(
-                offer ? 'RELOOP / ĐỀ NGHỊ' : 'RELOOP / GIAO DỊCH',
-                style: V2Typography.eyebrow,
+              Expanded(
+                child: Text(
+                  section ??
+                      (offer ? 'RELOOP / ĐỀ NGHỊ' : 'RELOOP / GIAO DỊCH'),
+                  style: V2Typography.eyebrow,
+                ),
               ),
             ],
           ),
@@ -133,6 +145,12 @@ class _Tile extends StatelessWidget {
                     child: _glyph(switch (icon) {
                       Icons.location_on_outlined ||
                       Icons.place_outlined => 'pin',
+                      Icons.done => 'criterion',
+                      Icons.star_outline => 'star',
+                      Icons.menu_book => 'book',
+                      Icons.warning_amber => 'warn',
+                      Icons.eco => 'leaf',
+                      Icons.workspace_premium => 'badge',
                       Icons.calendar_month ||
                       Icons.calendar_today => 'calendar',
                       Icons.payments_outlined => 'cash',
@@ -277,6 +295,14 @@ class _DealHistoryState extends State<DealHistory> {
         );
       },
     ),
+    if (widget.listing == null)
+      _Tile(
+        'Đánh giá của tôi',
+        'Xem nhận xét và các giao dịch chờ đánh giá',
+        icon: Icons.star_outline,
+        color: AppColors.lime,
+        tap: () => _go(context, ReviewInbox(widget.repo)),
+      ),
     if (widget.listing == null)
       _Tile(
         'Lịch hẹn trước V2.6',
@@ -751,6 +777,7 @@ class _DealDetailState extends State<DealDetail> {
             uid: other,
             role: uid == d.buyer ? 'Người đăng' : 'Người đề nghị',
           ),
+          _FeedbackActions(repo: widget.repo, deal: d),
           if (d.data['note'] != '' && d.mode != ExchangeMode.swap)
             _Tile('Lời nhắn', d.data['note'], color: AppColors.lavender),
           if (!d.state.success)

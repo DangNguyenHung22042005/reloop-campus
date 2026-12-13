@@ -652,73 +652,29 @@ class VerificationScreen extends StatelessWidget {
 class ReviewsScreen extends StatelessWidget {
   const ReviewsScreen({super.key});
   @override
-  Widget build(BuildContext context) => AccountPage(
-    title: 'Đánh giá của tôi',
-    children: [
-      const InfoCard(
-        icon: Icons.star_outline_rounded,
-        title: 'Uy tín từ những trao đổi nhỏ',
-        text: 'Đánh giá sẽ xuất hiện sau khi bạn hoàn tất giao dịch thật. Chưa có đánh giá cho tài khoản khách này.',
-        color: AppColors.amber,
-      ),
-      const SizedBox(height: 32),
-      const Icon(Icons.rate_review_outlined, size: 64, color: AppColors.muted),
-      const SizedBox(height: 16),
-      const Center(child: Text('Chưa có đánh giá')),
-      const SizedBox(height: 24),
-      OutlinedButton(
-        onPressed: switch (AccountStore.instance.uid) {
-          String uid => () => openAccountPage(
-            context,
-            DealHistory(repo: DealRepository(uid)),
-          ),
-          null => null,
-        },
-        child: const Text('Xem lịch sử giao dịch'),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final uid = AccountStore.instance.cloudUid;
+    return uid == null
+        ? const AccountPage(
+            title: 'Đánh giá của tôi',
+            children: [Text('Đăng nhập để xem đánh giá.')],
+          )
+        : ReviewInbox(DealRepository(uid));
+  }
 }
 
 class BadgesScreen extends StatelessWidget {
   const BadgesScreen({super.key});
   @override
-  Widget build(BuildContext context) => AccountPage(
-    title: 'Huy hiệu bền vững',
-    children: [
-      const InfoCard(
-        icon: Icons.eco_outlined,
-        title: 'Mỗi món đồ, một vòng đời mới',
-        text: 'Khám phá các cột mốc sống xanh. Huy hiệu bên dưới là mục tiêu tham khảo, chưa được cấp từ giao dịch demo.',
-        color: AppColors.green,
-      ),
-      for (final b in [
-        (
-          Icons.handshake_outlined,
-          'Vòng lặp đầu tiên',
-          'Hoàn tất giao dịch đầu tiên',
-        ),
-        (
-          Icons.volunteer_activism_outlined,
-          'Trao đi yêu thương',
-          'Tặng món đồ đầu tiên',
-        ),
-        (Icons.recycling_outlined, 'Người bạn xanh', 'Tái sử dụng 5 món đồ'),
-      ])
-        Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.all(16),
-            leading: CircleAvatar(
-              backgroundColor: AppColors.greenSoft,
-              child: Icon(b.$1, color: AppColors.green),
-            ),
-            title: Text(b.$2),
-            subtitle: Text(b.$3),
-            trailing: const Icon(Icons.lock_outline, color: AppColors.muted),
-          ),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final uid = AccountStore.instance.cloudUid;
+    return uid == null
+        ? const AccountPage(
+            title: 'Huy hiệu bền vững',
+            children: [Text('Đăng nhập để xem huy hiệu.')],
+          )
+        : GreenJourney(DealRepository(uid));
+  }
 }
 
 class HelpScreen extends StatelessWidget {

@@ -1,3 +1,4 @@
+import '../../deals/community.dart';
 import '../../safety/presentation/moderation_screen.dart';
 import '../../messaging/application/cloud_messaging_store.dart';
 import '../../account/presentation/settings_screens.dart';
@@ -166,7 +167,7 @@ class ProfileScreen extends StatelessWidget {
                   onPressed: store.sync,
                   child: const Text('Thử đồng bộ tin đăng và đồ đã lưu'),
                 ),
-              _DealStats(uid: messagingStore.currentUserId, account: account),
+              _DealStats(uid: messagingStore.currentUserId),
               const SizedBox(height: 16),
               _ProfileRow(
                 icon: Icons.favorite_border_rounded,
@@ -361,9 +362,8 @@ class _ProfileRow extends StatelessWidget {
 }
 
 class _DealStats extends StatefulWidget {
-  const _DealStats({required this.uid, required this.account});
+  const _DealStats({required this.uid});
   final String uid;
-  final AccountStore account;
   @override
   State<_DealStats> createState() => _DealStatsState();
 }
@@ -374,16 +374,22 @@ class _DealStatsState extends State<_DealStats> {
   Widget build(BuildContext context) => StreamBuilder(
     stream: changes,
     builder: (context, s) {
-      final items = s.data ?? <Deal>[];
-      return _ImpactPanel(
-        completed:
-            items.where((d) => d.state.success).length +
-            widget.account.appointments
-                .where((a) => a.status == 'completed')
-                .length,
-        appointments:
-            items.where((d) => d.date('meeting') != null).length +
-            widget.account.appointments.length,
+      if (s.hasError) return const Text('Chưa tải được tác động xanh.');
+      if (!s.hasData) return const LinearProgressIndicator();
+      final items = s.data!;
+      return Column(
+        children: [
+          _ImpactPanel(
+            completed: Impact(items).items.length,
+            appointments: items.where((d) => d.date('meeting') != null).length,
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.eco_outlined),
+            label: const Text('Góc sống xanh · Báo cáo tháng'),
+            onPressed: () => openAccountPage(context, const BadgesScreen()),
+          ),
+          PublicRating(widget.uid),
+        ],
       );
     },
   );
