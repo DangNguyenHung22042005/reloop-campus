@@ -56,9 +56,12 @@ service cloud.firestore {
     return data.keys().hasOnly([
       'ownerId', 'title', 'description', 'imageUrls', 'price', 'category', 'condition',
       'conditionLabel', 'exchangeModes', 'distanceKm', 'location', 'createdAt',
-      'status', 'conditionDetail','published','coverUrl','imagePaths','swapFor','loanPeriod','returnTerms','availability','updatedAt'
+      'status', 'conditionDetail','published','coverUrl','imagePaths','swapFor','loanPeriod','returnTerms','availability','updatedAt','cardColor'
     ])
       && data.ownerId == uid
+      && (!('cardColor' in data) || data.cardColor in [
+        '#D9F1D8', '#DCD1F5', '#F7EBD5', '#FF906C', '#D6E8FA', '#FADCE5'
+      ])
       && data.updatedAt == request.time
       && data.published == (data.status == 'active')
       && data.swapFor is string && data.swapFor.size() <= 100

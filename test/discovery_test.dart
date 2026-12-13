@@ -29,6 +29,7 @@ class _Cloud implements AccountDocuments {
         'ownerId': 'alice',
         'title': i == 27 ? 'Đèn bàn LED' : 'Sách $i',
         'published': true,
+        if (i == 0) 'cardColor': '#DCD1F5',
         'status': 'active',
         'category': i == 27 ? 'Nội thất' : 'Sách',
         'price': (i + 1) * 1000,
@@ -103,6 +104,10 @@ void main() {
       await store.sync();
       await tester.pumpAndSettle();
       expect(store.listings, hasLength(12));
+      expect(
+        store.listings.firstWhere((item) => item.id == 'item-0').cardColor,
+        '#DCD1F5',
+      );
       expect(store.more, isTrue);
       store.loadMore();
       await tester.pumpAndSettle();

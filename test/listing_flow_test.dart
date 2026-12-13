@@ -41,10 +41,33 @@ class _Memory implements AccountDocuments {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'save color, preserve on edit and recalculate after cover reorder',
+    () async {
+      final docs = _Memory();
+      final repo = OwnedListingsRepository('u', docs);
+      final item = MockListingRepository().getAllListings().first.copyWith(
+        imageUrls: ['assets/v2/lamp.webp', 'assets/v2/chair.webp'],
+      );
+      final saved = await repo.save(item);
+      expect(docs.rows[item.id]!['cardColor'], '#D9F1D8');
+      expect(saved.copyWith(title: 'Updated').cardColor, saved.cardColor);
+      final edit = saved.copyWith(imageUrls: saved.imageUrls.reversed.toList());
+      expect(edit.cardColor, isNull);
+      await repo.save(edit);
+      expect(docs.rows[item.id]!['cardColor'], '#DCD1F5');
+    },
+  );
   test('network interruption, cancellation and retry only publish a complete listing', () async {
     final photos = _Network();
     final docs = _Memory();
-    final repo = OwnedListingsRepository('u', docs, uploader: photos);
+    final repo = OwnedListingsRepository(
+      'u',
+      docs,
+      uploader: photos,
+      detectTone: (_) async => null,
+    );
     final item = MockListingRepository().getAllListings().first.copyWith(
       imageUrls: ['a', 'b'],
     );

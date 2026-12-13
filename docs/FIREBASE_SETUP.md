@@ -99,3 +99,10 @@ Chạy trên máy quản trị Node 24, cài `npm install --no-save --package-lo
 - Tìm trong tên, danh mục và mô tả. Quy về chữ thường, bỏ dấu tiếng Việt kể cả dấu tách rời, đổi đ thành d và thay dấu câu bằng khoảng trắng. Tất cả các từ phải xuất hiện, cho phép khớp một phần và khác thứ tự. Ví dụ `LED ban den` tìm được Đèn bàn LED. Kết hợp các bộ lọc bằng AND. Dưới 200K loại giá đúng 200.000đ, tính đồ tặng là 0đ và bỏ món không ghi giá. Sắp xếp theo giá luôn đặt món không ghi giá cuối danh sách.
 - Đồ đã lưu đọc từ `users/{uid}/savedListings` theo savedAt mới nhất. Khi tin không còn công khai, người mua chỉ thấy thông báo chung và có thể bỏ lưu. Không đọc dữ liệu riêng để suy đoán lý do. Nếu chủ tin hiện lại, mục còn lưu sẽ xuất hiện lại. Bản V2.2 chưa có published chỉ hiển thị trong quản lý tin của chủ sở hữu.
 - Nghiệm thu với hai tài khoản. A đăng tin, B tìm bằng tên không dấu và lọc đúng hình thức, danh mục. B lưu và đăng nhập lại. Kiểm tra ảnh lớn, tình trạng và hồ sơ người bán. A ẩn, hiện lại, kết thúc tin. B kiểm tra các thay đổi ở bảng tin và đồ đã lưu.
+
+### V2.4.1 · Màu thẻ theo ảnh bìa
+
+- Deploy `firestore.rules` trước khi chạy bản mới. Trường `cardColor` là mã hex thuộc sáu màu của `CoverTone`. Tin cũ có thể thiếu trường này. Khi thay đổi bảng màu, cập nhật cả Rules và kiểm thử.
+- App lấy trung vị RGB từ viền ảnh bìa thu nhỏ 32 × 32. Ảnh tối, trung tính hoặc không đọc được dùng màu danh mục. Đổi ảnh đầu tiên sẽ tính lại màu khi lưu. Chỉnh chữ giữ màu cũ.
+- Với tin chưa có màu, các thẻ dùng thumbnail và bộ nhớ đệm trong phiên. Người xem không ghi vào tin người khác. Chủ tin lưu lại bằng bản mới để đồng bộ màu. Bản cũ ghi đè toàn bộ tin có thể làm mất trường này.
+- Kiểm thử bằng hai tài khoản. Đăng ảnh đèn nền mint rồi đổi bìa sang ghế nền lavender. Kiểm tra Khám phá, Tìm kiếm, Đồ đã lưu và Hồ sơ người bán từ tài khoản thứ hai.

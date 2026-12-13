@@ -241,6 +241,11 @@ async function main() {
   await commit(recovered, ownedListing);
   await readDocument(listingPath, recovered);
   const fields=ownedListing.update.fields;
+  fields.cardColor={stringValue:'#000000'};
+  await commit(recovered,ownedListing,403);
+  fields.cardColor.stringValue='#D9F1D8';
+  await commit(recovered,ownedListing);
+  assert.equal((await feed())[0].document.fields.cardColor.stringValue,'#D9F1D8');
   async function feed(){
     const result=await request(firestore+':runQuery',postJson({structuredQuery:{
       from:[{collectionId:'ownedListings',allDescendants:true}],
@@ -267,10 +272,12 @@ async function main() {
   await commit(other, ownedListing, 403);
   fields.coverUrl.stringValue='assets/v2/chair.webp';
   await commit(recovered,ownedListing,403);
+  fields.cardColor.stringValue='#DCD1F5';
   fields.imageUrls.arrayValue.values.reverse();
   fields.imagePaths.arrayValue.values.reverse();
   await commit(recovered,ownedListing);
   assert.equal((await feed())[0].document.fields.coverUrl.stringValue,'assets/v2/chair.webp');
+  assert.equal((await feed())[0].document.fields.cardColor.stringValue,'#DCD1F5');
   for(const status of ['hidden','active','sold']){
     fields.status.stringValue=status;
     fields.published.booleanValue=status==='active';
