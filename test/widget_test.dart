@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reloop_campus/app/app.dart';
 import 'package:reloop_campus/core/theme/app_theme.dart';
+import 'package:reloop_campus/core/theme/app_colors.dart';
 import 'package:reloop_campus/features/auth/presentation/onboarding_screen.dart';
+import 'package:reloop_campus/features/auth/presentation/splash_screen.dart';
 import 'package:reloop_campus/features/listing/presentation/my_listings_screen.dart';
 import 'package:reloop_campus/features/marketplace/application/marketplace_store.dart';
 import 'package:reloop_campus/features/marketplace/data/mock_listing_repository.dart';
@@ -27,7 +29,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final store = MarketplaceStore(MockListingRepository());
+    final store = MarketplaceStore(
+      MockListingRepository(),
+      seller: () => MockListingRepository.linh,
+    );
     addTearDown(store.dispose);
 
     await tester.pumpWidget(
@@ -46,6 +51,25 @@ void main() {
 
     expect(find.text('Ghế gấp'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('splash fills its viewport and progress advances', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const SplashScreen()),
+    );
+    final scaffold = find.byType(Scaffold);
+    final bar = find.byType(LinearProgressIndicator);
+    expect(tester.getSize(scaffold), const Size(420, 640));
+    expect(tester.widget<Scaffold>(scaffold).backgroundColor, AppColors.forest);
+    expect(tester.getCenter(bar).dx, 210);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<LinearProgressIndicator>(bar).value, greaterThan(0));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingScreen), findsOneWidget);
   });
 
   testWidgets('welcome and login fit a short phone with the keyboard open', (

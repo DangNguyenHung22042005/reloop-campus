@@ -12,7 +12,10 @@ void main() {
   late MockListingRepository listingRepository;
 
   setUp(() {
-    messagingStore = MessagingStore(MockMessagingRepository());
+    messagingStore = MessagingStore(
+      MockMessagingRepository(viewerUid: MockListingRepository.linh.id),
+      currentUserId: MockListingRepository.linh.id,
+    );
     reportStore = ReportStore();
     listingRepository = MockListingRepository();
   });

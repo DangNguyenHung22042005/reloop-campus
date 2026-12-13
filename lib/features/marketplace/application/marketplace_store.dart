@@ -1,15 +1,35 @@
 import 'package:flutter/foundation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../account/data/account_documents.dart';
+import '../data/owned_listings_repository.dart';
 import '../domain/listing_repository.dart';
 import '../domain/marketplace_models.dart';
 
 class MarketplaceStore extends ChangeNotifier {
-  MarketplaceStore(ListingRepository repository)
-    : _listings = repository.getAllListings().toList(),
-      _savedIds = {'lamp-led', 'ux-books', 'ergonomic-chair', 'mini-bike'};
+  MarketplaceStore(
+    ListingRepository repository, {
+    required Seller Function() seller,
+    AccountDocuments? documents,
+    Set<String> initialSavedIds = const {},
+  }) : _listings = repository.getAllListings().toList(),
+       _seller = seller,
+       _documents = documents,
+       _owned = documents == null
+           ? null
+           : OwnedListingsRepository(seller().id, documents),
+       _savedIds = initialSavedIds.toSet();
 
   final List<Listing> _listings;
   final Set<String> _savedIds;
+  final Seller Function() _seller;
+  final AccountDocuments? _documents;
+  final OwnedListingsRepository? _owned;
+  final _pendingSavedIds = <String>{};
+  final _pendingListings = <String>{};
+  bool _disposed = false;
+  bool syncFailed = false;
+  bool loading = false;
   final List<String> _searchHistory = [];
 
   String _query = '';
@@ -44,9 +64,42 @@ class MarketplaceStore extends ChangeNotifier {
   bool get underTwoHundredThousand => _underTwoHundredThousand;
   bool get goodCondition => _goodCondition;
   ListingSort get sort => _sort;
-  Seller get currentSeller => _listings
-      .firstWhere((listing) => listing.seller.id == 'seller-linh')
-      .seller;
+  Seller get currentSeller => _seller();
+
+  Future<void> sync() async {
+    final documents = _documents;
+    if (documents == null ||
+        loading ||
+        _disposed ||
+        _pendingSavedIds.isNotEmpty ||
+        _pendingListings.isNotEmpty) {
+      return;
+    }
+    loading = true;
+    notifyListeners();
+    try {
+      final owned = await _owned!.load(currentSeller);
+      final saved = await documents.read('savedListings');
+      if (_disposed) return;
+      _listings.removeWhere((listing) => listing.seller.id == currentSeller.id);
+      _listings.insertAll(0, owned);
+      _savedIds
+        ..clear()
+        ..addAll(saved.map((entry) => entry['id'] as String));
+      syncFailed = false;
+    } catch (_) {
+      syncFailed = true;
+    } finally {
+      loading = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   List<Listing> get filteredListings {
     final normalized = _query.trim().toLowerCase();
@@ -91,9 +144,27 @@ class MarketplaceStore extends ChangeNotifier {
 
   bool isSaved(String listingId) => _savedIds.contains(listingId);
 
-  void toggleSaved(String listingId) {
-    if (!_savedIds.add(listingId)) _savedIds.remove(listingId);
-    notifyListeners();
+  Future<bool> toggleSaved(String listingId) async {
+    if (loading || _disposed) return false;
+    if (!_pendingSavedIds.add(listingId)) return true;
+    final wasSaved = isSaved(listingId);
+    try {
+      if (wasSaved) {
+        await _documents?.delete('savedListings', listingId);
+        _savedIds.remove(listingId);
+      } else {
+        await _documents?.write('savedListings', listingId, {
+          'savedAt': FieldValue.serverTimestamp(),
+        });
+        _savedIds.add(listingId);
+      }
+      if (!_disposed) notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _pendingSavedIds.remove(listingId);
+    }
   }
 
   void setQuery(String value, {bool addToHistory = false}) {
@@ -145,32 +216,77 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void publishListing(Listing listing) {
-    _listings.insert(0, listing);
-    notifyListeners();
+  Future<Listing?> publishListing(Listing listing) async {
+    if (loading || _disposed || listing.seller.id != currentSeller.id) {
+      return null;
+    }
+    final existing = listingById(listing.id);
+    if (existing != null) {
+      return existing.seller.id == currentSeller.id ? existing : null;
+    }
+    if (!_pendingListings.add(listing.id)) return null;
+    try {
+      final saved = await _owned?.save(listing) ?? listing;
+      if (_disposed) return null;
+      _listings.insert(0, saved);
+      notifyListeners();
+      return saved;
+    } finally {
+      _pendingListings.remove(listing.id);
+    }
   }
 
-  bool updateListing(Listing listing) {
+  Future<bool> updateListing(Listing listing) async {
     final index = _listings.indexWhere((item) => item.id == listing.id);
-    if (index == -1 || listing.seller.id != currentSeller.id) return false;
-    _listings[index] = listing;
-    notifyListeners();
-    return true;
+    if (loading ||
+        _disposed ||
+        index == -1 ||
+        listing.seller.id != currentSeller.id ||
+        _listings[index].seller.id != currentSeller.id) {
+      return false;
+    }
+    if (!_pendingListings.add(listing.id)) return false;
+    try {
+      final saved = await _owned?.save(listing) ?? listing;
+      if (_disposed) return false;
+      final updatedIndex = _listings.indexWhere(
+        (item) => item.id == listing.id,
+      );
+      if (updatedIndex == -1) return false;
+      _listings[updatedIndex] = saved;
+      notifyListeners();
+      return true;
+    } finally {
+      _pendingListings.remove(listing.id);
+    }
   }
 
-  bool deleteListing(String listingId) {
+  Future<bool> deleteListing(String listingId) async {
     final index = _listings.indexWhere(
       (listing) =>
           listing.id == listingId && listing.seller.id == currentSeller.id,
     );
-    if (index == -1) return false;
-    _listings.removeAt(index);
-    _savedIds.remove(listingId);
-    notifyListeners();
-    return true;
+    if (loading ||
+        _disposed ||
+        index == -1 ||
+        !_pendingListings.add(listingId)) {
+      return false;
+    }
+    try {
+      await _owned?.delete(listingId);
+      if (_disposed) return false;
+      _listings.removeWhere((item) => item.id == listingId);
+      notifyListeners();
+      return true;
+    } finally {
+      _pendingListings.remove(listingId);
+    }
   }
 
-  bool changeListingStatus(String listingId, ListingStatus status) {
+  Future<bool> changeListingStatus(
+    String listingId,
+    ListingStatus status,
+  ) async {
     final listing = listingById(listingId);
     if (listing == null || listing.seller.id != currentSeller.id) return false;
     return updateListing(listing.copyWith(status: status));

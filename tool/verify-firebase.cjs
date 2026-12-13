@@ -35,14 +35,22 @@ function postJson(body, headers = {}) {
 }
 
 async function createGuest() {
+  return authAccount('signUp', {});
+}
+
+async function authAccount(action, data, status = 200) {
   const response = await request(
-    `${auth}/accounts:signUp?key=demo-reloop-campus-api-key`,
-    postJson({ returnSecureToken: true }),
+    `${auth}/accounts:${action}?key=demo-reloop-campus-api-key`,
+    postJson({ ...data, returnSecureToken: true }),
+    status,
   );
-  const { localId, idToken } = await response.json();
+  const result = await response.json();
+  if (status !== 200) return result;
+  const { localId, idToken } = result;
   assert.ok(localId && idToken, 'Auth Emulator returned a UID and ID token');
   return {
     uid: localId,
+    token: idToken,
     firestore: { Authorization: `Bearer ${idToken}` },
     storage: { Authorization: `Firebase ${idToken}` },
   };
@@ -69,7 +77,7 @@ function writeDocument(path, values, serverTimestamps) {
 function commit(user, write, status = 200) {
   return request(
     `${firestore}:commit`,
-    postJson({ writes: [write] }, user.firestore),
+    postJson({ writes: Array.isArray(write) ? write : [write] }, user.firestore),
     status,
   );
 }
@@ -115,6 +123,9 @@ async function main() {
   const migrated = (await (await readDocument(legacyPath, other)).json()).fields;
   assert.ok(migrated.createdAt.timestampValue);
   await commit(other, writeDocument(legacyPath, profile, timestamps), 403);
+  const missingCreatedAt = writeDocument(legacyPath, profile, []);
+  await commit({ firestore: { Authorization: 'Bearer owner' } }, missingCreatedAt);
+  await commit(other, writeDocument(legacyPath, profile, timestamps));
   const original = (await (await readDocument(path, owner)).json()).fields;
 
   const avatarPath = `${path}/avatar/smoke.png`;
@@ -127,7 +138,11 @@ async function main() {
   const updated = { ...profile, displayName: 'Khách đã cập nhật', avatarUrl };
   const update = writeDocument(path, updated, ['updatedAt']);
   update.updateMask = { fieldPaths: Object.keys(updated) };
-  await commit(owner, update);
+  const publicPath = `publicProfiles/${owner.uid}`;
+  const publicProfile = writeDocument(publicPath, {
+    displayName: updated.displayName, avatarUrl, university: '',
+  }, []);
+  await commit(owner, [update, publicProfile]);
 
   const saved = (await (await readDocument(path, owner)).json()).fields;
   assert.equal(saved.displayName.stringValue, updated.displayName);
@@ -136,6 +151,98 @@ async function main() {
   const downloaded = await request(saved.avatarUrl.stringValue);
   assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), image);
   console.log('PASS Profile and avatar persisted and read back');
+  const publicView = (await (await readDocument(publicPath, other)).json()).fields;
+  assert.equal(publicView.avatarUrl.stringValue, avatarUrl);
+  assert.equal(publicView.university.stringValue, '');
+  assert.equal(publicView.bio, undefined);
+  await readDocument(publicPath, { firestore: {} }, 403);
+  await commit(other, publicProfile, 403);
+  const fakeVerification = structuredClone(publicProfile);
+  fakeVerification.update.fields.studentVerified = { booleanValue: true };
+  await commit(owner, fakeVerification, 403);
+  await commit({ firestore: { Authorization: 'Bearer owner' } }, fakeVerification);
+  const hiddenAvatar = structuredClone(publicProfile);
+  hiddenAvatar.update.fields.avatarUrl = { stringValue: '' };
+  hiddenAvatar.updateMask = { fieldPaths: ['avatarUrl'] };
+  const hide = structuredClone(update);
+  hide.update.fields.showAvatar = { booleanValue: false };
+  hide.updateMask.fieldPaths.push('showAvatar');
+  await commit(owner, [hide, hiddenAvatar]);
+  const afterHide = (await (await readDocument(publicPath, other)).json()).fields;
+  assert.equal(afterHide.avatarUrl.stringValue, '');
+  assert.ok(afterHide.studentVerified.booleanValue);
+  await commit(owner, { ...publicProfile, updateMask: { fieldPaths: ['avatarUrl'] } }, 403);
+  const inconsistentPrivate = structuredClone(update);
+  inconsistentPrivate.update.fields.showAvatar = { booleanValue: true };
+  inconsistentPrivate.updateMask.fieldPaths.push('showAvatar');
+  await commit(owner, inconsistentPrivate, 403);
+  await request(avatarObject, { headers: other.storage }, 403);
+
+  const email = `reloop-${Date.now()}@example.test`;
+  const password = 'Emulator-only-26!';
+  const linked = await authAccount('update', { idToken: owner.token, email, password });
+  assert.equal(linked.uid, owner.uid);
+  const collision = await authAccount('update', {
+    idToken: other.token, email, password,
+  }, 400);
+  assert.equal(collision.error.message, 'EMAIL_EXISTS');
+  const freshLogin = await authAccount('signInWithPassword', { email, password });
+  assert.equal(freshLogin.uid, owner.uid);
+  const reloaded = (await (await readDocument(path, freshLogin)).json()).fields;
+  assert.equal(reloaded.displayName.stringValue, updated.displayName);
+  assert.deepEqual(Buffer.from(await (await request(reloaded.avatarUrl.stringValue)).arrayBuffer()), image);
+  await request(`${auth}/accounts:sendOobCode?key=demo-reloop-campus-api-key`,
+    postJson({ requestType: 'PASSWORD_RESET', email }));
+  const codes = await (await request(`http://127.0.0.1:9099/emulator/v1/projects/${project}/oobCodes`)).json();
+  const reset = codes.oobCodes.find((item) => item.email === email && item.requestType === 'PASSWORD_RESET');
+  assert.ok(reset?.oobCode);
+  const newPassword = 'Emulator-only-new-26!';
+  await request(`${auth}/accounts:resetPassword?key=demo-reloop-campus-api-key`,
+    postJson({ oobCode: reset.oobCode, newPassword }));
+  const recovered = await authAccount('signInWithPassword', { email, password: newPassword });
+  assert.equal(recovered.uid, owner.uid);
+  console.log('PASS Guest upgrade, duplicate email, second sign-in and password recovery');
+
+  const favoritePath = `${path}/savedListings/lamp-led`;
+  await commit(recovered, writeDocument(favoritePath, {}, ['savedAt']));
+  await readDocument(favoritePath, other, 403);
+  await commit(other, writeDocument(favoritePath, {}, ['savedAt']), 403);
+  const listingPath = `${path}/ownedListings/test`;
+  const ownedListing = writeDocument(listingPath, {
+    ownerId: owner.uid, title: 'Tin kiểm thử', status: 'active',
+    description: 'Đăng bằng tài khoản kiểm thử', category: 'Nội thất',
+    condition: 'good', conditionLabel: 'Còn tốt', location: 'Thư viện',
+  }, []);
+  Object.assign(ownedListing.update.fields, {
+    imageUrls: { arrayValue: { values: [{ stringValue: 'assets/v2/lamp.webp' }] } },
+    price: { integerValue: '100000' },
+    exchangeModes: { arrayValue: { values: [{ stringValue: 'sell' }] } },
+    distanceKm: { doubleValue: 0.4 },
+    createdAt: { integerValue: String(Date.now()) },
+    conditionDetail: { mapValue: { fields: {
+      functionality: { stringValue: 'Tốt' }, appearance: { stringValue: 'Còn đẹp' },
+      accessories: { stringValue: '' }, cleanliness: { stringValue: 'Sạch' },
+      score: { integerValue: '4' },
+    } } },
+  });
+  await commit(recovered, ownedListing);
+  await readDocument(listingPath, recovered);
+  await readDocument(listingPath, other, 403);
+  await commit(other, ownedListing, 403);
+  const eventPath = `${path}/appointments/test`;
+  const appointment = {
+    id: 'test', status: 'scheduled', title: 'Tin kiểm thử', price: '100.000đ',
+    image: 'assets/v2/lamp.webp', seller: 'ReLoop', location: 'Thư viện',
+    when: '10:00', payment: 'Tiền mặt', mode: 'Mua',
+  };
+  await commit(recovered, writeDocument(eventPath, appointment, []));
+  await readDocument(eventPath, recovered);
+  await readDocument(eventPath, other, 403);
+  await commit(other, writeDocument(eventPath, { ...appointment, status: 'cancelled' }, []), 403);
+  const listingPhoto = `${path}/listingPhotos/test/smoke.png`;
+  await uploadAvatar(recovered, listingPhoto);
+  await uploadAvatar(other, listingPhoto, 'image/png', 403);
+  console.log('PASS Public-profile privacy and per-UID listings, favorites, appointments and listing photos');
 
   const reportPath = `reports/smoke-${owner.uid}`;
   const report = {
@@ -146,17 +253,17 @@ async function main() {
     details: 'Kiểm tra Firebase Emulator',
     status: 'pending',
   };
-  await commit(owner, writeDocument(reportPath, report, ['createdAt']));
-  const storedReport = await (await readDocument(reportPath, owner)).json();
+  await commit(recovered, writeDocument(reportPath, report, ['createdAt']));
+  const storedReport = await (await readDocument(reportPath, recovered)).json();
   assert.equal(storedReport.fields.reporterId.stringValue, owner.uid);
   await readDocument(path, other, 403);
   await readDocument(reportPath, other, 403);
   await commit(other, update, 403);
   await commit(other, writeDocument(`reports/forged-${other.uid}`, report, ['createdAt']), 403);
-  await commit(owner, writeDocument(`listings/smoke-${owner.uid}`, {}, []), 403);
+  await commit(recovered, writeDocument(`listings/smoke-${owner.uid}`, {}, []), 403);
   const foreignAvatar = `${path}/avatar/foreign.png`;
   await uploadAvatar(other, foreignAvatar, 'image/png', 403);
-  await uploadAvatar(owner, foreignAvatar, 'application/octet-stream', 403);
+  await uploadAvatar(recovered, foreignAvatar, 'application/octet-stream', 403);
   console.log('PASS Firestore and Storage Rules reject unauthorized writes and profile/report reads');
 }
 

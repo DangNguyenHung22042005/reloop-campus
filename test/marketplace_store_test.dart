@@ -7,7 +7,11 @@ void main() {
   late MarketplaceStore store;
 
   setUp(() {
-    store = MarketplaceStore(MockListingRepository());
+    store = MarketplaceStore(
+      MockListingRepository(),
+      seller: () => MockListingRepository.linh,
+      initialSavedIds: {'lamp-led'},
+    );
   });
 
   tearDown(() {
@@ -22,13 +26,13 @@ void main() {
     expect(store.searchHistory.first, 'nhập môn');
   });
 
-  test('saved listing state is shared and reversible', () {
+  test('saved listing state is shared and reversible', () async {
     expect(store.isSaved('lamp-led'), isTrue);
 
-    store.toggleSaved('lamp-led');
+    await store.toggleSaved('lamp-led');
     expect(store.isSaved('lamp-led'), isFalse);
 
-    store.toggleSaved('lamp-led');
+    await store.toggleSaved('lamp-led');
     expect(store.isSaved('lamp-led'), isTrue);
   });
 
@@ -50,47 +54,50 @@ void main() {
     expect(store.filteredListings, hasLength(store.listings.length));
   });
 
-  test('published listing is shared across discovery and seller listings', () {
-    final listing = Listing(
-      id: 'new-listing',
-      title: 'Bàn học gấp gọn',
-      description: 'Bàn còn tốt và phù hợp phòng ký túc xá.',
-      imageUrls: const ['https://example.com/table.jpg'],
-      price: 180000,
-      category: 'Nội thất',
-      condition: ItemCondition.good,
-      conditionLabel: 'Tình trạng tốt',
-      exchangeModes: const [ExchangeMode.sell],
-      distanceKm: .3,
-      location: 'KTX A',
-      seller: store.currentSeller,
-      createdAt: DateTime(2026, 11, 4),
-      featured: true,
-      conditionDetail: const ListingConditionDetail(
-        functionality: 'Hoạt động bình thường',
-        appearance: 'Có dấu hiệu sử dụng nhẹ',
-        accessories: 'Không có',
-        cleanliness: 'Đã vệ sinh',
-        score: 4,
-      ),
-    );
+  test(
+    'published listing is shared across discovery and seller listings',
+    () async {
+      final listing = Listing(
+        id: 'new-listing',
+        title: 'Bàn học gấp gọn',
+        description: 'Bàn còn tốt và phù hợp phòng ký túc xá.',
+        imageUrls: const ['https://example.com/table.jpg'],
+        price: 180000,
+        category: 'Nội thất',
+        condition: ItemCondition.good,
+        conditionLabel: 'Tình trạng tốt',
+        exchangeModes: const [ExchangeMode.sell],
+        distanceKm: .3,
+        location: 'KTX A',
+        seller: store.currentSeller,
+        createdAt: DateTime(2026, 11, 4),
+        featured: true,
+        conditionDetail: const ListingConditionDetail(
+          functionality: 'Hoạt động bình thường',
+          appearance: 'Có dấu hiệu sử dụng nhẹ',
+          accessories: 'Không có',
+          cleanliness: 'Đã vệ sinh',
+          score: 4,
+        ),
+      );
 
-    store.publishListing(listing);
+      await store.publishListing(listing);
 
-    expect(store.listings.first.id, 'new-listing');
-    expect(store.featuredListings.first.id, 'new-listing');
-    expect(store.myListings.first.id, 'new-listing');
-    expect(store.listingById('new-listing'), same(listing));
-  });
+      expect(store.listings.first.id, 'new-listing');
+      expect(store.featuredListings.first.id, 'new-listing');
+      expect(store.myListings.first.id, 'new-listing');
+      expect(store.listingById('new-listing'), same(listing));
+    },
+  );
 
-  test('listing can be updated without changing its identity', () {
+  test('listing can be updated without changing its identity', () async {
     final original = store.myListings.first;
     final updated = original.copyWith(
       title: 'Tiêu đề đã chỉnh sửa',
       price: 99000,
     );
 
-    expect(store.updateListing(updated), isTrue);
+    expect(await store.updateListing(updated), isTrue);
 
     expect(store.listingById(original.id)?.title, 'Tiêu đề đã chỉnh sửa');
     expect(store.listingById(original.id)?.price, 99000);
@@ -99,11 +106,11 @@ void main() {
 
   test(
     'hidden and sold listings leave discovery but remain in my listings',
-    () {
+    () async {
       final listing = store.myListings.first;
 
       expect(
-        store.changeListingStatus(listing.id, ListingStatus.hidden),
+        await store.changeListingStatus(listing.id, ListingStatus.hidden),
         isTrue,
       );
       expect(store.listings.any((item) => item.id == listing.id), isFalse);
@@ -113,18 +120,36 @@ void main() {
       );
       expect(store.myListings.any((item) => item.id == listing.id), isTrue);
 
-      expect(store.changeListingStatus(listing.id, ListingStatus.sold), isTrue);
+      expect(
+        await store.changeListingStatus(listing.id, ListingStatus.sold),
+        isTrue,
+      );
       expect(store.listingById(listing.id)?.status, ListingStatus.sold);
     },
   );
 
-  test('listing can be deleted from all collections', () {
+  test('listing can be deleted from all collections', () async {
     final listing = store.myListings.first;
 
-    expect(store.deleteListing(listing.id), isTrue);
+    expect(await store.deleteListing(listing.id), isTrue);
 
     expect(store.listingById(listing.id), isNull);
     expect(store.myListings.any((item) => item.id == listing.id), isFalse);
     expect(store.listings.any((item) => item.id == listing.id), isFalse);
+  });
+
+  test('a different UID cannot change or delete a seller listing', () async {
+    final listing = store.listingById('lamp-led')!;
+    expect(store.myListings, isNot(contains(listing)));
+    expect(
+      await store.updateListing(listing.copyWith(title: 'Tên giả')),
+      isFalse,
+    );
+    expect(await store.deleteListing(listing.id), isFalse);
+    expect(
+      await store.changeListingStatus(listing.id, ListingStatus.sold),
+      isFalse,
+    );
+    expect(store.listingById(listing.id), same(listing));
   });
 }

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/ui_helpers.dart';
+import '../../../core/widgets/v2_components.dart';
+import '../../account/data/firebase_account_profile_repository.dart';
+import '../../account/domain/account_profile.dart';
 import '../../messaging/application/messaging_store.dart';
 import '../../safety/application/report_store.dart';
 import '../application/marketplace_store.dart';
@@ -25,6 +28,12 @@ class SellerProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!seller.id.startsWith('seller-')) {
+      return _PublicSellerScreen(
+        uid: seller.id,
+        listings: _publicListings(context),
+      );
+    }
     final listings = store.listingsBySeller(seller.id);
     return Scaffold(
       body: SafeArea(
@@ -229,6 +238,100 @@ class SellerProfileScreen extends StatelessWidget {
       ),
     );
   }
+
+  List<Widget> _publicListings(BuildContext context) => [
+    for (final listing in store.listingsBySeller(seller.id))
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: ListingListCard(
+          listing: listing,
+          store: store,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ItemDetailScreen(
+                listing: listing,
+                store: store,
+                messagingStore: messagingStore,
+                reportStore: reportStore,
+              ),
+            ),
+          ),
+        ),
+      ),
+  ];
+}
+
+class _PublicSellerScreen extends StatefulWidget {
+  const _PublicSellerScreen({required this.uid, required this.listings});
+
+  final String uid;
+  final List<Widget> listings;
+
+  @override
+  State<_PublicSellerScreen> createState() => _PublicSellerScreenState();
+}
+
+class _PublicSellerScreenState extends State<_PublicSellerScreen> {
+  late Future<PublicAccountProfile?> _profile = _load();
+
+  Future<PublicAccountProfile?> _load() =>
+      FirebaseAccountProfileRepository().loadPublic(widget.uid);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.lavenderPaper,
+    appBar: AppBar(title: const Text('Hồ sơ người bán')),
+    body: FutureBuilder<PublicAccountProfile?>(
+      future: _profile,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(
+            child: OutlinedButton(
+              onPressed: () => setState(() => _profile = _load()),
+              child: const Text('Thử tải lại hồ sơ'),
+            ),
+          );
+        }
+        final profile = snapshot.data;
+        if (profile == null) {
+          return const Center(child: Text('Chưa có hồ sơ công khai.'));
+        }
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Center(
+              child: V2Avatar(
+                label: profile.displayName,
+                imageUrl: profile.avatarUrl,
+                size: 76,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              profile.displayName,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            if (profile.university.isNotEmpty)
+              Text(profile.university, textAlign: TextAlign.center),
+            if (profile.studentVerified)
+              const Center(
+                child: V2Pill(
+                  label: 'Sinh viên đã xác minh',
+                  color: AppColors.mint,
+                ),
+              ),
+            const SizedBox(height: 20),
+            const SectionHeader(title: 'Tin đang đăng'),
+            ...widget.listings,
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class _SellerStat extends StatelessWidget {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/product_photo.dart';
+import '../../../../core/widgets/ui_helpers.dart';
 import '../../application/marketplace_store.dart';
 import '../../domain/marketplace_models.dart';
 
@@ -61,7 +62,11 @@ class ListingGridCard extends StatelessWidget {
                           backgroundColor: AppColors.paper,
                           foregroundColor: AppColors.forest,
                         ),
-                        onPressed: () => marketplace.toggleSaved(listing.id),
+                        onPressed: () => toggleListingSaved(
+                          context,
+                          marketplace,
+                          listing.id,
+                        ),
                         icon: Icon(
                           marketplace.isSaved(listing.id)
                               ? Icons.favorite_rounded
@@ -183,7 +188,7 @@ class ListingListCard extends StatelessWidget {
             AnimatedBuilder(
               animation: store,
               builder: (_, _) => IconButton(
-                onPressed: () => store.toggleSaved(listing.id),
+                onPressed: () => toggleListingSaved(context, store, listing.id),
                 icon: Icon(
                   store.isSaved(listing.id)
                       ? Icons.favorite_rounded
@@ -198,5 +203,15 @@ class ListingListCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+Future<void> toggleListingSaved(
+  BuildContext context,
+  MarketplaceStore store,
+  String id,
+) async {
+  if (!await store.toggleSaved(id) && context.mounted) {
+    DemoNotice.show(context, 'Chưa cập nhật được đồ đã lưu. Hãy thử lại.');
   }
 }

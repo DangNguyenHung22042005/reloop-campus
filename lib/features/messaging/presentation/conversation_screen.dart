@@ -226,7 +226,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                           message: messages[index],
                           isMine:
                               messages[index].senderId ==
-                              MessagingStore.currentUserId,
+                              widget.messagingStore.currentUserId,
                         ),
                       ),
               ),

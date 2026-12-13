@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,88 +12,77 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
-  Timer? _timer;
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _progress = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 1800), _openOnboarding);
-  }
-
-  void _openOnboarding() {
-    if (!mounted) return;
-    if (_timer == null) return;
-    _timer?.cancel();
-    _timer = null;
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (_, animation, _) =>
-            FadeTransition(opacity: animation, child: const OnboardingScreen()),
-      ),
-    );
+    _progress.forward().then((_) {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 200),
+          pageBuilder: (_, animation, _) => FadeTransition(
+            opacity: animation,
+            child: const OnboardingScreen(),
+          ),
+        ),
+      );
+    });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        body: GestureDetector(
-          onTap: _openOnboarding,
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.forest, AppColors.greenDark],
-              ),
-            ),
-            child: SafeArea(
-              child: Column(
-                children: [
-                  const Spacer(flex: 3),
-                  const ReLoopLogoMark(size: 118),
-                  const SizedBox(height: 18),
-                  const ReLoopWordmark(),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Đồ cũ · Vòng đời mới · Khuôn viên xanh',
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: const Color(0xFFE0F2FE)),
-                  ),
-                  const Spacer(flex: 4),
-                  Container(
-                    width: 130,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .35),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: AppColors.forest,
+      body: SafeArea(
+        minimum: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: Center(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ReLoopLogoMark(size: 104),
+                const SizedBox(height: 16),
+                const ReLoopWordmark(),
+                const SizedBox(height: 18),
+                const Text(
+                  'Đồ cũ · Vòng đời mới · Khuôn viên xanh',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.cream),
+                ),
+                const SizedBox(height: 34),
+                SizedBox(
+                  width: 130,
+                  child: AnimatedBuilder(
+                    animation: _progress,
+                    builder: (_, _) => LinearProgressIndicator(
+                      value: _progress.value,
+                      semanticsLabel: 'Đang mở ReLoop Campus',
+                      minHeight: 5,
                       borderRadius: BorderRadius.circular(99),
-                    ),
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      width: 78,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
+                      backgroundColor: Colors.white24,
+                      color: AppColors.lime,
                     ),
                   ),
-                  const SizedBox(height: 34),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

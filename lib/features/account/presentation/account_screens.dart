@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../../core/photo_uploader.dart';
 import '../../../core/widgets/product_photo.dart';
+
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../application/account_store.dart';
 import 'appointment_screens.dart';
@@ -80,6 +84,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   late final _dorm = TextEditingController(text: _store.dorm);
   late final _bio = TextEditingController(text: _store.bio);
   bool _busy = false;
+  String? _saveError;
   late String _avatarPath = _store.avatarPath;
   @override
   void dispose() {
@@ -91,8 +96,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() => _busy = true);
+    if (_busy || !_form.currentState!.validate()) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _busy = true;
+      _saveError = null;
+    });
     try {
       await _store.saveProfile(
         name: _name.text.trim(),
@@ -109,7 +118,10 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       );
       debugPrintStack(stackTrace: stackTrace);
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _saveError = _firebaseErrorMessage(error);
+        });
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(_firebaseErrorMessage(error))));
@@ -118,7 +130,10 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       debugPrint('Profile sync timed out: $error');
       debugPrintStack(stackTrace: stackTrace);
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _saveError = 'Firebase phản hồi quá lâu. Hãy thử lại.';
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -131,10 +146,16 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       debugPrint('Profile save failed: $error');
       debugPrintStack(stackTrace: stackTrace);
       if (mounted) {
-        setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Chưa lưu được. Hãy thử lại.')),
-        );
+        setState(() {
+          _busy = false;
+          _saveError = error is PhotoUploadException
+              ? error.message
+              : error is StateError
+              ? error.message.toString()
+              : 'Chưa lưu được. Hãy thử lại.';
+        });
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_saveError!)));
       }
     }
   }
@@ -142,15 +163,10 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   String _firebaseErrorMessage(FirebaseException error) {
     final code = error.code.toLowerCase();
     if (code == 'permission-denied' || code == 'unauthorized') {
-      return error.plugin.contains('storage')
-          ? 'Firebase Storage chưa cho phép tải avatar. Hãy deploy storage.rules mới.'
-          : 'Firestore chưa cho phép cập nhật hồ sơ. Hãy deploy firestore.rules mới.';
-    }
-    if (code == 'bucket-not-found' || code == 'object-not-found') {
-      return 'Firebase Storage chưa được khởi tạo đúng cho project.';
+      return 'Firestore chưa cho phép cập nhật hồ sơ. Hãy deploy firestore.rules mới.';
     }
     if (code == 'unauthenticated') {
-      return 'Phiên tài khoản khách đã hết hạn. Hãy đăng nhập lại.';
+      return 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.';
     }
     if (code == 'network-request-failed' ||
         code == 'unavailable' ||
@@ -161,12 +177,27 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   }
 
   Future<void> _pickAvatar() async {
-    final image = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-      maxWidth: 600,
-    );
-    if (image != null && mounted) setState(() => _avatarPath = image.path);
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      );
+      if (image != null && mounted && !_busy) {
+        setState(() {
+          _avatarPath = image.path;
+          _saveError = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chưa mở được thư viện ảnh. Hãy thử lại.'),
+          ),
+        );
+      }
+    }
   }
 
   Widget _field(
@@ -253,7 +284,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                 right: 0,
                 bottom: 0,
                 child: IconButton.filled(
-                  onPressed: _pickAvatar,
+                  onPressed: _busy ? null : _pickAvatar,
                   icon: const Icon(Icons.camera_alt_outlined, size: 17),
                   constraints: const BoxConstraints.tightFor(
                     width: 32,
@@ -267,7 +298,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
         ),
         Center(
           child: TextButton(
-            onPressed: _pickAvatar,
+            onPressed: _busy ? null : _pickAvatar,
             child: const Text(
               'Thay đổi ảnh đại diện',
               style: TextStyle(fontSize: 11),
@@ -288,7 +319,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                 required: true,
               ),
               const Text(
-                'EMAIL TRƯỜNG',
+                'EMAIL TÀI KHOẢN',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
@@ -296,13 +327,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              const TextField(
-                readOnly: true,
-                decoration: InputDecoration(
-                  prefixIcon: Icon(Icons.mail_outline, size: 20),
-                  hintText: 'Tài khoản khách · chưa liên kết email',
-                ),
-              ),
+              Text(_store.email ?? 'Tài khoản khách · chưa liên kết email'),
               const SizedBox(height: 18),
               _field('TRƯỜNG ĐẠI HỌC', _school, Icons.school_outlined),
               _field('KHU VỰC TRONG TRƯỜNG', _dorm, Icons.location_on_outlined),
@@ -321,9 +346,25 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              if (_saveError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    _saveError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
               FilledButton(
                 onPressed: _busy ? null : _save,
-                child: Text(_busy ? 'Đang lưu...' : 'Lưu thay đổi'),
+                child: Text(
+                  _busy
+                      ? 'Đang lưu...'
+                      : _saveError != null
+                      ? 'Thử lưu lại'
+                      : 'Lưu thay đổi',
+                ),
               ),
             ],
           ),
@@ -370,9 +411,9 @@ class _NotificationSettingsScreenState
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Chưa lưu được. Hãy thử lại.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Chưa lưu được. Hãy thử lại.')));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -535,15 +576,16 @@ class VerificationScreen extends StatelessWidget {
           const InfoCard(
             icon: Icons.verified_user_outlined,
             title: 'Cộng đồng đáng tin cậy',
-            text:
-                'Bạn đang dùng tài khoản khách. Không chia sẻ mã OTP, mật khẩu hoặc chuyển tiền trước khi kiểm tra món đồ.',
+            text: 'Giữ an toàn cho tài khoản và kiểm tra món đồ trước khi giao dịch.',
           ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.school_outlined, color: AppColors.blue),
               title: const Text('Xác minh sinh viên'),
               subtitle: Text(
-                s.verificationRequested
+                s.studentVerified
+                    ? 'Sinh viên đã xác minh'
+                    : s.verificationRequested
                     ? 'Đã ghi nhận yêu cầu demo trên thiết bị'
                     : 'Chưa xác minh',
               ),
@@ -552,11 +594,11 @@ class VerificationScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Bản thử nghiệm chỉ ghi nhận yêu cầu, chưa kiểm tra giấy tờ và không cấp huy hiệu xác minh.',
+            'Quản trị viên xác minh bằng hồ sơ hoặc nguồn xác nhận từ trường.',
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: s.verificationRequested
+            onPressed: s.verificationRequested || s.studentVerified
                 ? null
                 : () async {
                     final confirmed = await showDialog<bool>(
@@ -584,7 +626,9 @@ class VerificationScreen extends StatelessWidget {
                     }
                   },
             child: Text(
-              s.verificationRequested
+              s.studentVerified
+                  ? 'Đã xác minh'
+                  : s.verificationRequested
                   ? 'Đã gửi yêu cầu demo'
                   : 'Thử gửi yêu cầu xác minh',
             ),
@@ -604,8 +648,7 @@ class ReviewsScreen extends StatelessWidget {
       const InfoCard(
         icon: Icons.star_outline_rounded,
         title: 'Uy tín từ những trao đổi nhỏ',
-        text:
-            'Đánh giá sẽ xuất hiện sau khi bạn hoàn tất giao dịch thật. Chưa có đánh giá cho tài khoản khách này.',
+        text: 'Đánh giá sẽ xuất hiện sau khi bạn hoàn tất giao dịch thật. Chưa có đánh giá cho tài khoản khách này.',
         color: AppColors.amber,
       ),
       const SizedBox(height: 32),
@@ -631,8 +674,7 @@ class BadgesScreen extends StatelessWidget {
       const InfoCard(
         icon: Icons.eco_outlined,
         title: 'Mỗi món đồ, một vòng đời mới',
-        text:
-            'Khám phá các cột mốc sống xanh. Huy hiệu bên dưới là mục tiêu tham khảo, chưa được cấp từ giao dịch demo.',
+        text: 'Khám phá các cột mốc sống xanh. Huy hiệu bên dưới là mục tiêu tham khảo, chưa được cấp từ giao dịch demo.',
         color: AppColors.green,
       ),
       for (final b in [
@@ -678,7 +720,7 @@ class HelpScreen extends StatelessWidget {
       for (final q in [
         (
           'Làm sao để đăng một món đồ?',
-          'Chọn tab Tạo tin, thêm ảnh và thông tin, xem trước rồi đăng tin. Tin đăng hiện vẫn là dữ liệu demo.',
+          'Chọn tab Tạo tin, thêm ảnh và thông tin, xem trước rồi đăng tin. Bạn có thể xem lại tin trong hồ sơ của mình.',
         ),
         (
           'Tôi nên gặp người bán ở đâu?',
@@ -690,7 +732,7 @@ class HelpScreen extends StatelessWidget {
         ),
         (
           'Dữ liệu của tôi được lưu ở đâu?',
-          'Phiên khách, hồ sơ cá nhân, ảnh đại diện và báo cáo văn bản dùng Firebase. Tùy chọn và lịch hẹn demo lưu trên thiết bị.',
+          'Hồ sơ, tin đăng của bạn, đồ đã lưu, lịch hẹn và báo cáo dùng Firebase. Một số tùy chọn vẫn lưu trên thiết bị.',
         ),
       ])
         Card(
@@ -741,7 +783,7 @@ class PolicyScreen extends StatelessWidget {
       ),
       Text(
         privacy
-            ? 'Ứng dụng dùng tài khoản khách Firebase. Hồ sơ cá nhân, ảnh đại diện và báo cáo được lưu trên Firebase, giới hạn truy cập theo tài khoản. Một số tùy chọn và lịch hẹn thử nghiệm lưu trên thiết bị. Không nhập dữ liệu nhạy cảm hoặc thông tin thanh toán vào bản demo.'
+            ? 'Bạn có thể dùng tài khoản khách hoặc email. Người đã đăng nhập có thể xem thông tin bạn chia sẻ trên trang người bán. Bạn kiểm soát tên, ảnh và trường hiển thị trong Quyền riêng tư.'
             : 'Đăng thông tin trung thực, mô tả rõ tình trạng món đồ. Tôn trọng người khác, giữ đúng lịch hẹn và không đăng hàng cấm. Gặp tại nơi công cộng, kiểm tra món đồ trước khi trả tiền. Báo cáo hành vi đáng ngờ qua chức năng Báo cáo.',
         style: const TextStyle(height: 1.8),
       ),
@@ -768,7 +810,8 @@ class NotificationsScreen extends StatelessWidget {
           const InfoCard(
             icon: Icons.notifications_none_outlined,
             title: 'Góc cập nhật của bạn',
-            text: 'Những lịch hẹn demo trên thiết bị sẽ xuất hiện tại đây.',
+            text:
+                'Những lịch hẹn trong tài khoản của bạn sẽ xuất hiện tại đây.',
           ),
           if (s.appointments.isEmpty)
             const Padding(
