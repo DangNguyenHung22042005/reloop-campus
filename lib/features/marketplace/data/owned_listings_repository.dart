@@ -25,13 +25,13 @@ class OwnedListingsRepository {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
-  Stream<List<Listing>> watchOthers() =>
-      documents.watchPublished().asyncMap((rows) async {
+  Stream<({List<Listing> items, bool more})> watchOthers(int limit) =>
+      documents.watchPublished(limit + 1).asyncMap((rows) async {
         final sellers = <String, Future<Seller>>{};
         final result = <Listing>[];
-        final others = rows.where(
-          (r) => r['ownerId'] != uid && r['status'] == 'active',
-        );
+        final others = rows
+            .take(limit)
+            .where((r) => r['ownerId'] != uid && r['status'] == 'active');
         for (final row in others) {
           final id = row['ownerId'] as String;
           sellers.putIfAbsent(id, () => _seller(id));
@@ -39,7 +39,7 @@ class OwnedListingsRepository {
         for (final row in others) {
           result.add(_decode(row, await sellers[row['ownerId']]!));
         }
-        return result;
+        return (items: result, more: rows.length > limit);
       });
 
   Future<Seller> _seller(String id) async {
@@ -68,6 +68,7 @@ class OwnedListingsRepository {
     final detail = data['conditionDetail'] as Map<String, dynamic>;
     return Listing(
       id: data['id'] as String,
+      published: data['published'] == true,
       swapFor: data['swapFor'] as String? ?? '',
       loanPeriod: data['loanPeriod'] as String? ?? '',
       returnTerms: data['returnTerms'] as String? ?? '',
@@ -124,7 +125,10 @@ class OwnedListingsRepository {
     }
     task?.check();
     task?.progress(urls.length, urls.length);
-    final saved = listing.copyWith(imageUrls: urls);
+    final saved = listing.copyWith(
+      imageUrls: urls,
+      published: listing.status == ListingStatus.active,
+    );
     final detail = saved.conditionDetail;
     await documents.write('ownedListings', saved.id, {
       'ownerId': uid,

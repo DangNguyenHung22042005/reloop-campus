@@ -10,7 +10,6 @@ import '../safety/data/firebase_report_repository.dart';
 import '../home/presentation/home_screen.dart';
 import '../listing/presentation/create_listing_screen.dart';
 import '../marketplace/application/marketplace_store.dart';
-import '../marketplace/data/mock_listing_repository.dart';
 import '../messaging/application/messaging_store.dart';
 import '../messaging/data/mock_messaging_repository.dart';
 import '../messaging/presentation/conversation_list_screen.dart';
@@ -47,7 +46,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   late final MarketplaceStore _marketplaceStore = MarketplaceStore(
-    MockListingRepository(),
+    null,
     seller: _currentSeller,
     documents: AccountDocuments(widget.uid),
   );
@@ -65,6 +64,7 @@ class _MainShellState extends State<MainShell> {
       messagingStore: _messagingStore,
       reportStore: _reportStore,
       onSearchTap: (category) {
+        _marketplaceStore.resetSearchAndFilters();
         _marketplaceStore.setCategory(category);
         setState(() => _currentIndex = 1);
       },

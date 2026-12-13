@@ -8,15 +8,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../account/data/account_documents.dart';
 import '../data/owned_listings_repository.dart';
 import '../domain/listing_repository.dart';
+import '../domain/listing_search.dart';
 import '../domain/marketplace_models.dart';
 
 class MarketplaceStore extends ChangeNotifier {
   MarketplaceStore(
-    ListingRepository repository, {
+    ListingRepository? repository, {
     required Seller Function() seller,
     AccountDocuments? documents,
     Set<String> initialSavedIds = const {},
-  }) : _listings = repository.getAllListings().toList(),
+  }) : _listings = repository?.getAllListings().toList() ?? <Listing>[],
        _seller = seller,
        _documents = documents,
        _owned = documents == null
@@ -35,33 +36,105 @@ class MarketplaceStore extends ChangeNotifier {
   bool syncFailed = false;
   bool loading = false;
   bool feedFailed = false;
-  StreamSubscription<List<Listing>>? _feed;
+  StreamSubscription<({List<Listing> items, bool more})>? _feed;
+  static const pageSize = 12;
+  int _limit = pageSize;
+  int _homeCount = pageSize;
+  int _searchCount = pageSize;
+  int get searchCount => _searchCount;
+  List<Listing> get homePage => featuredListings.take(_homeCount).toList();
+  bool get hasMoreHome => featuredListings.length > _homeCount || more;
+  void nextHome() {
+    _homeCount += pageSize;
+    if (more && _homeCount > featuredListings.length) {
+      loadMore();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void nextSearch() {
+    _searchCount += pageSize;
+    if (more && _searchCount > filteredListings.length) {
+      loadMore();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  int _generation = 0;
+  bool more = false, fetching = false, _completeRequested = false;
+  bool get busy => loading || fetching;
+  ExchangeMode? _mode;
+  ExchangeMode? get mode => _mode;
+  void setMode(ExchangeMode? value) {
+    _searchCount = pageSize;
+    _mode = value;
+    requireCatalog();
+    notifyListeners();
+  }
+
+  // Match older records as well as the first live window, for a campus-sized catalog.
+  void requireCatalog() {
+    if (_owned == null || _disposed) return;
+    _completeRequested = true;
+    if (more && !fetching && !feedFailed) loadMore();
+  }
+
+  void loadMore() {
+    if (_disposed || fetching || !more) return;
+    _limit += pageSize;
+    _watchFeed();
+    notifyListeners();
+  }
+
+  List<String> get unavailableSavedIds =>
+      busy || more || feedFailed || syncFailed ? [] : _missingIds();
+  List<String> _missingIds() {
+    final visible = _visibleById;
+    return _savedIds.where((id) => !visible.containsKey(id)).toList();
+  }
+
+  Map<String, Listing> get _visibleById => {for (final l in listings) l.id: l};
   final _remoteIds = <String>{};
   void _watchFeed() {
-    if (_feed != null && !feedFailed) return;
+    if (_disposed) return;
+    fetching = true;
+    feedFailed = false;
+    final generation = ++_generation;
     _feed?.cancel();
-    _feed = _owned!.watchOthers().listen(
-      (rows) {
-        if (_disposed) return;
-        feedFailed = false;
-        _listings.removeWhere((l) => _remoteIds.contains(l.id));
-        _remoteIds.clear();
-        final local = _listings.map((l) => l.id).toSet();
-        for (final item in rows) {
-          if (!local.contains(item.id) && _remoteIds.add(item.id)) {
-            _listings.add(item);
-          }
-        }
-        _sortFeed();
-        notifyListeners();
-      },
-      onError: (Object error) {
-        if (_disposed) return;
-        feedFailed = true;
-        debugPrint('Listing feed: $error');
-        notifyListeners();
-      },
-    );
+    _feed = _owned!
+        .watchOthers(_limit)
+        .listen(
+          (page) {
+            if (_disposed || generation != _generation) return;
+            fetching = false;
+            more = page.more;
+            final rows = page.items;
+            feedFailed = false;
+            _listings.removeWhere((l) => _remoteIds.contains(l.id));
+            _remoteIds.clear();
+            final local = _listings.map((l) => l.id).toSet();
+            for (final item in rows) {
+              if (!local.contains(item.id) && _remoteIds.add(item.id)) {
+                _listings.add(item);
+              }
+            }
+            _sortFeed();
+            if (more && _completeRequested) {
+              _limit *= 2;
+              _watchFeed();
+            }
+            notifyListeners();
+          },
+          onError: (Object error) {
+            if (_disposed || generation != _generation) return;
+            fetching = false;
+            feedFailed = true;
+            debugPrint('Listing feed: $error');
+            notifyListeners();
+          },
+        );
   }
 
   void _sortFeed() {
@@ -84,12 +157,15 @@ class MarketplaceStore extends ChangeNotifier {
   bool _withinOneKm = false;
   bool _underTwoHundredThousand = false;
   bool _goodCondition = false;
-  ListingSort _sort = ListingSort.relevant;
+  ListingSort _sort = ListingSort.newest;
 
   List<Listing> get listings => _listings
-      .where((listing) => listing.status == ListingStatus.active)
+      .where(
+        (listing) =>
+            listing.published && listing.status == ListingStatus.active,
+      )
       .toList(growable: false);
-  List<Listing> get featuredListings => _listings
+  List<Listing> get featuredListings => listings
       .where(
         (listing) => listing.featured && listing.status == ListingStatus.active,
       )
@@ -97,13 +173,11 @@ class MarketplaceStore extends ChangeNotifier {
   List<Listing> get myListings => _listings
       .where((listing) => listing.seller.id == currentSeller.id)
       .toList(growable: false);
-  List<Listing> get savedListings => _listings
-      .where(
-        (listing) =>
-            _savedIds.contains(listing.id) &&
-            listing.status == ListingStatus.active,
-      )
-      .toList(growable: false);
+  List<Listing> get savedListings {
+    final visible = _visibleById;
+    return _savedIds.map((id) => visible[id]).whereType<Listing>().toList();
+  }
+
   List<String> get searchHistory => List.unmodifiable(_searchHistory);
   String get query => _query;
   String get selectedCategory => _selectedCategory;
@@ -127,14 +201,14 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
     try {
       final owned = await _owned!.load(currentSeller);
-      final saved = await documents.read('savedListings');
+      final saved = await documents.savedIds();
       if (_disposed) return;
       _listings.removeWhere((listing) => listing.seller.id == currentSeller.id);
       _listings.insertAll(0, owned);
       _sortFeed();
       _savedIds
         ..clear()
-        ..addAll(saved.map((entry) => entry['id'] as String));
+        ..addAll(saved);
       syncFailed = false;
     } catch (_) {
       syncFailed = true;
@@ -152,21 +226,24 @@ class MarketplaceStore extends ChangeNotifier {
   }
 
   List<Listing> get filteredListings {
-    final normalized = _query.trim().toLowerCase();
+    final terms = normalizeSearch(_query)
+        .split(' ')
+        .where((s) => s.isNotEmpty)
+        .toList();
     final result = _listings.where((listing) {
-      if (listing.status != ListingStatus.active) return false;
-      final matchesQuery =
-          normalized.isEmpty ||
-          listing.title.toLowerCase().contains(normalized) ||
-          listing.category.toLowerCase().contains(normalized);
+      if (!listing.published || listing.status != ListingStatus.active) {
+        return false;
+      }
+      if (_mode != null && !listing.exchangeModes.contains(_mode)) return false;
+      final matchesQuery = matchesTerms(listing, terms);
       final matchesCategory =
           _selectedCategory == 'Tất cả' ||
           listing.category == _selectedCategory;
       final matchesDistance = !_withinOneKm || listing.distanceKm <= 1;
       final matchesPrice =
           !_underTwoHundredThousand ||
-          listing.price == null ||
-          listing.price! <= 200000;
+          listing.exchangeModes.contains(ExchangeMode.giveAway) ||
+          (listing.price != null && listing.price! < 200000);
       final matchesCondition =
           !_goodCondition ||
           listing.condition == ItemCondition.good ||
@@ -185,9 +262,24 @@ class MarketplaceStore extends ChangeNotifier {
       case ListingSort.newest:
         result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       case ListingSort.priceLowToHigh:
-        result.sort((a, b) => (a.price ?? 0).compareTo(b.price ?? 0));
+      case ListingSort.priceHighToLow:
+        int? amount(Listing item) =>
+            item.exchangeModes.contains(ExchangeMode.giveAway) ? 0 : item.price;
+        result.sort((a, b) {
+          final x = amount(a), y = amount(b);
+          if (x == y) return b.createdAt.compareTo(a.createdAt);
+          if (x == null) return 1;
+          if (y == null) return -1;
+          return _sort == ListingSort.priceLowToHigh
+              ? x.compareTo(y)
+              : y.compareTo(x);
+        });
       case ListingSort.relevant:
-        break;
+        if (terms.isNotEmpty) {
+          int score(Listing item) =>
+              terms.where(normalizeSearch(item.title).contains).length;
+          result.sort((a, b) => score(b).compareTo(score(a)));
+        }
     }
     return result;
   }
@@ -199,6 +291,7 @@ class MarketplaceStore extends ChangeNotifier {
     if (!_pendingSavedIds.add(listingId)) return true;
     final wasSaved = isSaved(listingId);
     try {
+      if (!wasSaved && !_visibleById.containsKey(listingId)) return false;
       if (wasSaved) {
         await _documents?.delete('savedListings', listingId);
         _savedIds.remove(listingId);
@@ -206,7 +299,11 @@ class MarketplaceStore extends ChangeNotifier {
         await _documents?.write('savedListings', listingId, {
           'savedAt': FieldValue.serverTimestamp(),
         });
-        _savedIds.add(listingId);
+        final previous = _savedIds.toList();
+        _savedIds
+          ..clear()
+          ..add(listingId)
+          ..addAll(previous);
       }
       if (!_disposed) notifyListeners();
       return true;
@@ -218,6 +315,8 @@ class MarketplaceStore extends ChangeNotifier {
   }
 
   void setQuery(String value, {bool addToHistory = false}) {
+    if (value.trim().isNotEmpty) requireCatalog();
+    _searchCount = pageSize;
     _query = value;
     if (addToHistory && value.trim().isNotEmpty) {
       _searchHistory.remove(value.trim());
@@ -228,41 +327,55 @@ class MarketplaceStore extends ChangeNotifier {
   }
 
   void setCategory(String value) {
+    if (value != 'Tất cả') requireCatalog();
+    _searchCount = pageSize;
     _selectedCategory = value;
     notifyListeners();
   }
 
   void toggleWithinOneKm() {
+    _searchCount = pageSize;
+    requireCatalog();
     _withinOneKm = !_withinOneKm;
     notifyListeners();
   }
 
   void toggleUnderTwoHundredThousand() {
+    _searchCount = pageSize;
+    requireCatalog();
     _underTwoHundredThousand = !_underTwoHundredThousand;
     notifyListeners();
   }
 
   void toggleGoodCondition() {
+    _searchCount = pageSize;
+    requireCatalog();
     _goodCondition = !_goodCondition;
     notifyListeners();
   }
 
   void setSort(ListingSort value) {
+    requireCatalog();
+    _searchCount = pageSize;
     _sort = value;
     notifyListeners();
   }
 
   void clearSearch() {
+    _searchCount = pageSize;
     _query = '';
     notifyListeners();
   }
 
   void resetSearchAndFilters() {
+    _mode = null;
+    _selectedCategory = 'Tất cả';
+    _searchCount = pageSize;
     _query = '';
     _withinOneKm = false;
     _underTwoHundredThousand = false;
     _goodCondition = false;
-    _sort = ListingSort.relevant;
+    _sort = _owned == null ? ListingSort.relevant : ListingSort.newest;
     notifyListeners();
   }
 
@@ -350,7 +463,7 @@ class MarketplaceStore extends ChangeNotifier {
     return null;
   }
 
-  List<Listing> listingsBySeller(String sellerId) => _listings
+  List<Listing> listingsBySeller(String sellerId) => listings
       .where(
         (listing) =>
             listing.seller.id == sellerId &&

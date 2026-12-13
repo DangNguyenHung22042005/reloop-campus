@@ -169,7 +169,10 @@ class ListingListCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   Text(
-                    listing.formattedPrice,
+                    listing.price == null &&
+                            listing.exchangeModes.first != ExchangeMode.giveAway
+                        ? listing.primaryModeLabel
+                        : listing.formattedPrice,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,

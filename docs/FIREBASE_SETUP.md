@@ -91,3 +91,11 @@ Chạy trên máy quản trị Node 24, cài `npm install --no-save --package-lo
 
 1. `node tool/cleanup-listing-images.cjs` chỉ liệt kê ảnh hơn 7 ngày trong reloop_campus/listings mà tin, lịch hẹn, hồ sơ riêng và công khai không còn tham chiếu. Chi phí đọc tăng theo số document. Bộ lọc dựa trên thời gian tạo ảnh.
 2. Rà lại danh sách, tránh chạy khi đang sửa tin. Chỉ khi đã xác nhận một ID cụ thể, chạy `node tool/cleanup-listing-images.cjs --delete <public_id>`. Công cụ đọc lại các tham chiếu trước khi xóa. Cần lên lịch riêng nếu muốn tự động hóa. Không dùng chung thư mục ảnh này cho dự án khác.
+
+## V2.4 · Khám phá và tìm kiếm
+
+- Bảng tin chỉ dùng tin công khai. Query collection group `ownedListings` với `published == true`, sắp `createdAt` giảm dần. Index tương ứng nằm trong `firestore.indexes.json`. Sau khi deploy cần đợi index sẵn sàng và chạy truy vấn thật. Không cần thay Rules V2.3.
+- Mỗi lượt hiển thị 12 tin. Truy vấn realtime dùng limit tăng dần và lấy dư một tin để biết còn trang. Khi cần tìm, lọc, sắp xếp toàn bộ, xem tin đã lưu hoặc theo người bán, app mở rộng truy vấn cho tới khi đủ danh sách. Cách này có thể đọc lại các trang trước, phù hợp dữ liệu nhỏ của đồ án. Chưa có giới hạn cứng tổng số document đọc. Cần chuyển sang chỉ mục tìm kiếm riêng nếu quy mô lớn.
+- Tìm trong tên, danh mục và mô tả. Quy về chữ thường, bỏ dấu tiếng Việt kể cả dấu tách rời, đổi đ thành d và thay dấu câu bằng khoảng trắng. Tất cả các từ phải xuất hiện, cho phép khớp một phần và khác thứ tự. Ví dụ `LED ban den` tìm được Đèn bàn LED. Kết hợp các bộ lọc bằng AND. Dưới 200K loại giá đúng 200.000đ, tính đồ tặng là 0đ và bỏ món không ghi giá. Sắp xếp theo giá luôn đặt món không ghi giá cuối danh sách.
+- Đồ đã lưu đọc từ `users/{uid}/savedListings` theo savedAt mới nhất. Khi tin không còn công khai, người mua chỉ thấy thông báo chung và có thể bỏ lưu. Không đọc dữ liệu riêng để suy đoán lý do. Nếu chủ tin hiện lại, mục còn lưu sẽ xuất hiện lại. Bản V2.2 chưa có published chỉ hiển thị trong quản lý tin của chủ sở hữu.
+- Nghiệm thu với hai tài khoản. A đăng tin, B tìm bằng tên không dấu và lọc đúng hình thức, danh mục. B lưu và đăng nhập lại. Kiểm tra ảnh lớn, tình trạng và hồ sơ người bán. A ẩn, hiện lại, kết thúc tin. B kiểm tra các thay đổi ở bảng tin và đồ đã lưu.

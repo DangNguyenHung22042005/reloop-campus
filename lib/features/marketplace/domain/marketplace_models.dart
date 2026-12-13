@@ -66,6 +66,7 @@ class Listing {
     this.loanPeriod = '',
     this.returnTerms = '',
     this.availability = const [],
+    this.published = true,
     this.featured = false,
     this.status = ListingStatus.active,
   });
@@ -86,8 +87,8 @@ class Listing {
   final ListingConditionDetail conditionDetail;
   final String swapFor, loanPeriod, returnTerms;
   final List<String> availability;
-  String get thumbnail {
-    final url = imageUrls.firstOrNull ?? '';
+  String get thumbnail => thumbnailFor(imageUrls.firstOrNull ?? '');
+  static String thumbnailFor(String url) {
     return url.startsWith('https://res.cloudinary.com/')
         ? url.replaceFirst(
             '/image/upload/',
@@ -96,6 +97,7 @@ class Listing {
         : url;
   }
 
+  final bool published;
   final bool featured;
   final ListingStatus status;
 
@@ -116,6 +118,7 @@ class Listing {
     String? loanPeriod,
     String? returnTerms,
     List<String>? availability,
+    bool? published,
     bool? featured,
     ListingStatus? status,
   }) => Listing(
@@ -137,6 +140,7 @@ class Listing {
     loanPeriod: loanPeriod ?? this.loanPeriod,
     returnTerms: returnTerms ?? this.returnTerms,
     availability: availability ?? this.availability,
+    published: published ?? this.published,
     featured: featured ?? this.featured,
     status: status ?? this.status,
   );
@@ -169,4 +173,4 @@ class Listing {
   };
 }
 
-enum ListingSort { relevant, nearest, newest, priceLowToHigh }
+enum ListingSort { relevant, nearest, newest, priceLowToHigh, priceHighToLow }

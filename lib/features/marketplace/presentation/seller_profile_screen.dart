@@ -31,7 +31,8 @@ class SellerProfileScreen extends StatelessWidget {
     if (!seller.id.startsWith('seller-')) {
       return _PublicSellerScreen(
         uid: seller.id,
-        listings: _publicListings(context),
+        store: store,
+        listings: () => _publicListings(context),
       );
     }
     final listings = store.listingsBySeller(seller.id);
@@ -262,16 +263,29 @@ class SellerProfileScreen extends StatelessWidget {
 }
 
 class _PublicSellerScreen extends StatefulWidget {
-  const _PublicSellerScreen({required this.uid, required this.listings});
+  const _PublicSellerScreen({
+    required this.uid,
+    required this.listings,
+    required this.store,
+  });
 
   final String uid;
-  final List<Widget> listings;
+  final List<Widget> Function() listings;
+  final MarketplaceStore store;
 
   @override
   State<_PublicSellerScreen> createState() => _PublicSellerScreenState();
 }
 
 class _PublicSellerScreenState extends State<_PublicSellerScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.store.requireCatalog();
+    });
+  }
+
   late Future<PublicAccountProfile?> _profile = _load();
 
   Future<PublicAccountProfile?> _load() =>
@@ -295,10 +309,9 @@ class _PublicSellerScreenState extends State<_PublicSellerScreen> {
             ),
           );
         }
-        final profile = snapshot.data;
-        if (profile == null) {
-          return const Center(child: Text('Chưa có hồ sơ công khai.'));
-        }
+        final profile =
+            snapshot.data ??
+            const PublicAccountProfile(displayName: 'Thành viên ReLoop');
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -326,7 +339,25 @@ class _PublicSellerScreenState extends State<_PublicSellerScreen> {
               ),
             const SizedBox(height: 20),
             const SectionHeader(title: 'Tin đang đăng'),
-            ...widget.listings,
+            ListenableBuilder(
+              listenable: widget.store,
+              builder: (_, _) {
+                final cards = widget.listings();
+                return Column(
+                  children: [
+                    if (widget.store.fetching) const LinearProgressIndicator(),
+                    if (widget.store.feedFailed)
+                      TextButton(
+                        onPressed: widget.store.sync,
+                        child: const Text('Tải lại tin của người bán'),
+                      )
+                    else if (cards.isEmpty && !widget.store.busy)
+                      const Text('Người bán chưa có tin đang hiển thị.'),
+                    ...cards,
+                  ],
+                );
+              },
+            ),
           ],
         );
       },
