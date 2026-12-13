@@ -103,6 +103,7 @@ class _Photos extends PhotoUploader {
     String path,
     PhotoKind kind, {
     String? listingId,
+    UploadTask? task,
   }) async {
     expect(kind, PhotoKind.listing);
     expect(path, '/local.jpg');

@@ -62,6 +62,10 @@ class Listing {
     required this.seller,
     required this.createdAt,
     required this.conditionDetail,
+    this.swapFor = '',
+    this.loanPeriod = '',
+    this.returnTerms = '',
+    this.availability = const [],
     this.featured = false,
     this.status = ListingStatus.active,
   });
@@ -80,6 +84,18 @@ class Listing {
   final Seller seller;
   final DateTime createdAt;
   final ListingConditionDetail conditionDetail;
+  final String swapFor, loanPeriod, returnTerms;
+  final List<String> availability;
+  String get thumbnail {
+    final url = imageUrls.firstOrNull ?? '';
+    return url.startsWith('https://res.cloudinary.com/')
+        ? url.replaceFirst(
+            '/image/upload/',
+            '/image/upload/c_limit,w_480,h_480,q_auto,f_auto/',
+          )
+        : url;
+  }
+
   final bool featured;
   final ListingStatus status;
 
@@ -96,6 +112,10 @@ class Listing {
     double? distanceKm,
     String? location,
     ListingConditionDetail? conditionDetail,
+    String? swapFor,
+    String? loanPeriod,
+    String? returnTerms,
+    List<String>? availability,
     bool? featured,
     ListingStatus? status,
   }) => Listing(
@@ -113,6 +133,10 @@ class Listing {
     seller: seller,
     createdAt: createdAt,
     conditionDetail: conditionDetail ?? this.conditionDetail,
+    swapFor: swapFor ?? this.swapFor,
+    loanPeriod: loanPeriod ?? this.loanPeriod,
+    returnTerms: returnTerms ?? this.returnTerms,
+    availability: availability ?? this.availability,
     featured: featured ?? this.featured,
     status: status ?? this.status,
   );

@@ -1,4 +1,8 @@
 {
   "indexes": [],
-  "fieldOverrides": []
+  "fieldOverrides": [{
+    "collectionGroup":"ownedListings",
+    "fieldPath":"published",
+    "indexes":[{"order":"ASCENDING","queryScope":"COLLECTION_GROUP"}]
+  }]
 }

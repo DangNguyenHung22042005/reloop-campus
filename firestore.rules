@@ -33,33 +33,57 @@ service cloud.firestore {
       && request.resource.data.keys().hasOnly(['savedAt'])
       && request.resource.data.savedAt == request.time;
   }
+  // Only V2.3 publications opt into the collection-group feed.
+  match /{path=**}/ownedListings/{id} {
+    allow read: if request.auth != null && resource.data.published == true;
+  }
   match /users/{uid}/ownedListings/{listingId} {
-    allow read, delete: if owns(uid);
-    allow create, update: if owns(uid)
+    allow read: if owns(uid);
+    allow create: if owns(uid) && listingId.matches('user-[a-f0-9]{32}')
       && validOwnedListing(uid, request.resource.data);
+    allow update: if owns(uid) && resource.data.status != 'deleted'
+      && request.resource.data.createdAt == resource.data.createdAt
+      && (request.resource.data.status == 'deleted'
+        ? tombstone(uid, request.resource.data)
+        : validOwnedListing(uid, request.resource.data));
+    function tombstone(owner, data) {
+      return data.keys().hasOnly(['ownerId','published','status','deletedAt','createdAt','title','price'])
+        && data.ownerId == owner && data.published == false && data.deletedAt == request.time
+        && data.title == resource.data.title && data.price == resource.data.price;
+    }
   }
   function validOwnedListing(uid, data) {
     return data.keys().hasOnly([
       'ownerId', 'title', 'description', 'imageUrls', 'price', 'category', 'condition',
       'conditionLabel', 'exchangeModes', 'distanceKm', 'location', 'createdAt',
-      'status', 'conditionDetail'
+      'status', 'conditionDetail','published','coverUrl','imagePaths','swapFor','loanPeriod','returnTerms','availability','updatedAt'
     ])
       && data.ownerId == uid
+      && data.updatedAt == request.time
+      && data.published == (data.status == 'active')
+      && data.swapFor is string && data.swapFor.size() <= 100
+      && data.loanPeriod is string && data.loanPeriod.size() <= 80
+      && data.returnTerms is string && data.returnTerms.size() <= 240
+      && data.availability is list && data.availability.size() > 0 && data.availability.size() <= 4
+      && data.availability.hasOnly(['08:00 – 10:00','10:00 – 12:00','14:00 – 16:00','18:00 – 20:00'])
+      && data.exchangeModes is list && data.exchangeModes.size() == 1
+      && (data.exchangeModes[0] != 'swap' || data.swapFor.size() > 0)
+      && (data.exchangeModes[0] != 'borrow' || (data.loanPeriod.size() > 0 && data.returnTerms.size() > 0))
+      && (data.exchangeModes[0] == 'sell' ? data.price is int && data.price > 0 : data.price == null)
       && data.title is string && data.title.size() > 0 && data.title.size() <= 100
       && data.description is string && data.description.size() <= 1000
-      && data.imageUrls is list && data.imageUrls.size() > 0 && data.imageUrls.size() <= 10
+      && data.imageUrls is list && data.imageUrls.size() > 0 && data.imageUrls.size() <= 5
+      && data.coverUrl == data.imageUrls[0] && data.imagePaths is list
+      && data.imagePaths.size() == data.imageUrls.size()
       && validListingImage(data.imageUrls, 0) && validListingImage(data.imageUrls, 1)
       && validListingImage(data.imageUrls, 2) && validListingImage(data.imageUrls, 3)
-      && validListingImage(data.imageUrls, 4) && validListingImage(data.imageUrls, 5)
-      && validListingImage(data.imageUrls, 6) && validListingImage(data.imageUrls, 7)
-      && validListingImage(data.imageUrls, 8) && validListingImage(data.imageUrls, 9)
+      && validListingImage(data.imageUrls, 4)
       && (data.price == null || (data.price is int && data.price >= 0))
       && data.category is string && data.category.size() <= 100
       && data.condition in ['newItem', 'likeNew', 'good', 'used']
       && data.conditionLabel is string && data.conditionLabel.size() <= 100
-      && data.exchangeModes is list && data.exchangeModes.size() > 0
-      && data.exchangeModes.size() <= 4 && data.exchangeModes.hasOnly(['sell', 'giveAway', 'swap', 'borrow'])
-      && data.distanceKm is number && data.createdAt is int
+      && data.exchangeModes.hasOnly(['sell', 'giveAway', 'swap', 'borrow'])
+      && data.distanceKm is number && data.createdAt is int && data.createdAt > 0 && data.createdAt < 8640000000000000
       && data.location is string && data.location.size() <= 200
       && data.status in ['active', 'hidden', 'sold']
       && data.conditionDetail is map
@@ -71,7 +95,11 @@ service cloud.firestore {
       && data.conditionDetail.score is int;
   }
   function validListingImage(images, index) {
-    return images.size() <= index || (images[index] is string && images[index].size() <= 2048);
+    return images.size() <= index || (images[index] is string && images[index].size() <= 2048
+      && (images[index].matches('https://res[.]cloudinary[.]com/wcczxccd/image/upload/v[0-9]+/[a-zA-Z0-9_-]+[.](jpg|jpeg|webp|png)')
+        || images[index].matches('assets/v2/[a-zA-Z0-9_-]+[.]webp')
+        || images[index].matches('https://firebasestorage[.]googleapis[.]com/v0/b/reloop-campus-23it042[.]firebasestorage[.]app/o/.*')
+        || (request.auth.token.aud == 'demo-reloop-campus' && images[index].matches('http://(10[.]0[.]2[.]2|127[.]0[.]0[.]1):9199/v0/b/demo-reloop-campus[.]appspot[.]com/o/.*'))));
   }
   match /users/{uid}/appointments/{appointmentId} {
     allow read: if owns(uid);

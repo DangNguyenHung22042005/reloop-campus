@@ -207,14 +207,18 @@ async function main() {
   await commit(recovered, writeDocument(favoritePath, {}, ['savedAt']));
   await readDocument(favoritePath, other, 403);
   await commit(other, writeDocument(favoritePath, {}, ['savedAt']), 403);
-  const listingPath = `${path}/ownedListings/test`;
+  const listingPath = `${path}/ownedListings/user-${require("node:crypto").randomBytes(16).toString("hex")}`;
   const ownedListing = writeDocument(listingPath, {
     ownerId: owner.uid, title: 'Tin kiểm thử', status: 'active',
     description: 'Đăng bằng tài khoản kiểm thử', category: 'Nội thất',
     condition: 'good', conditionLabel: 'Còn tốt', location: 'Thư viện',
-  }, []);
+    swapFor:'', loanPeriod:'',returnTerms:'',coverUrl:'assets/v2/lamp.webp',
+  }, ['updatedAt']);
   Object.assign(ownedListing.update.fields, {
-    imageUrls: { arrayValue: { values: [{ stringValue: 'assets/v2/lamp.webp' }] } },
+    published:{booleanValue:true},
+    availability:{arrayValue:{values:[{stringValue:'08:00 – 10:00'}]}},
+    imagePaths:{arrayValue:{values:[{stringValue:'assets/v2/lamp.webp'},{stringValue:'assets/v2/chair.webp'}]}},
+    imageUrls:{arrayValue:{values:[{stringValue:'assets/v2/lamp.webp'},{stringValue:'assets/v2/chair.webp'}]}},
     price: { integerValue: '100000' },
     exchangeModes: { arrayValue: { values: [{ stringValue: 'sell' }] } },
     distanceKm: { doubleValue: 0.4 },
@@ -225,10 +229,53 @@ async function main() {
       score: { integerValue: '4' },
     } } },
   });
+  const photoTest = structuredClone(ownedListing);
+  for(const [source,expected] of [
+    ['file:///sdcard/test.jpg',403],
+    ['https://res.cloudinary.com/wcczxccd/image/upload/v1797123332/rqjhwr8qbs9aytycaw6n.jpg',200],
+    ['http://10.0.2.2:9199/v0/b/demo-reloop-campus.appspot.com/o/test.jpg',200],
+  ]){
+    photoTest.update.fields.imageUrls.arrayValue.values[1].stringValue=source;
+    await commit(recovered,photoTest,expected);
+  }
   await commit(recovered, ownedListing);
   await readDocument(listingPath, recovered);
-  await readDocument(listingPath, other, 403);
+  const fields=ownedListing.update.fields;
+  async function feed(){
+    const result=await request(firestore+':runQuery',postJson({structuredQuery:{
+      from:[{collectionId:'ownedListings',allDescendants:true}],
+      where:{fieldFilter:{field:{fieldPath:'published'},op:'EQUAL',value:{booleanValue:true}}}
+    }},other.firestore));
+    return (await result.json()).filter(r=>r.document?.name===ownedListing.update.name);
+  }
+  await commit(recovered,ownedListing);
+  assert.equal((await feed()).length,1);
+  await readDocument(listingPath, other);
+  const attack=structuredClone(ownedListing);
+  attack.update.fields.ownerId.stringValue=other.uid;
+  await commit(other,attack,403);
   await commit(other, ownedListing, 403);
+  fields.coverUrl.stringValue='assets/v2/chair.webp';
+  await commit(recovered,ownedListing,403);
+  fields.imageUrls.arrayValue.values.reverse();
+  fields.imagePaths.arrayValue.values.reverse();
+  await commit(recovered,ownedListing);
+  assert.equal((await feed())[0].document.fields.coverUrl.stringValue,'assets/v2/chair.webp');
+  for(const status of ['hidden','active','sold']){
+    fields.status.stringValue=status;
+    fields.published.booleanValue=status==='active';
+    await commit(recovered,ownedListing);
+    assert.equal((await feed()).length,status==='active'?1:0);
+    await readDocument(listingPath,other,status==='active'?200:403);
+  }
+  const tomb=writeDocument(listingPath,{ownerId:owner.uid,title:'Tin kiểm thử',status:'deleted'},['deletedAt']);
+  Object.assign(tomb.update.fields,{price:fields.price,createdAt:fields.createdAt,published:{booleanValue:false}});
+  await commit(other,tomb,403);
+  await commit(recovered,tomb);
+  await commit(recovered,ownedListing,403);
+  await readDocument(listingPath,other,403);
+  assert.equal((await feed()).length,0);
+  console.log('PASS A/B publish, retry, cover, hide, restore, sold, soft delete, deny foreign writes');
   const eventPath = `${path}/appointments/test`;
   const appointment = {
     id: 'test', status: 'scheduled', title: 'Tin kiểm thử', price: '100.000đ',

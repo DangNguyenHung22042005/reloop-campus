@@ -52,7 +52,21 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final images = widget.listing.imageUrls;
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (_, _) => _gallery(context),
+    );
+  }
+
+  Widget _gallery(BuildContext context) {
+    final listing = widget.store.listingById(widget.listing.id);
+    if (listing == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('Tin này không còn hiển thị.')),
+      );
+    }
+    final images = listing.imageUrls;
     final tint = listingPhotoTint(widget.listing);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -109,7 +123,7 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    widget.listing.title,
+                    listing.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: V2Typography.display.copyWith(
@@ -120,7 +134,7 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
                 ),
               ),
               Text(
-                '${images.isEmpty ? 0 : _index + 1} / ${images.length}',
+                '${images.isEmpty ? 0 : (_index + 1).clamp(1, images.length)} / ${images.length}',
                 style: const TextStyle(
                   color: AppColors.lime,
                   fontWeight: FontWeight.w800,

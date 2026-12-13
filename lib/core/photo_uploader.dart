@@ -42,6 +42,25 @@ class PhotoUploadException implements Exception {
   String toString() => message;
 }
 
+class UploadTask {
+  UploadTask(this.progress);
+  final void Function(int done, int total) progress;
+  bool _cancelled = false;
+  http.Client? _transport;
+  void cancel() {
+    _cancelled = true;
+    _transport?.close();
+  }
+
+  void check() {
+    if (_cancelled) {
+      throw const PhotoUploadException(
+        'Đã hủy tải ảnh. Bản nháp vẫn được giữ.',
+      );
+    }
+  }
+}
+
 class PhotoUploader {
   const PhotoUploader({this.client});
   final http.Client? client;
@@ -56,8 +75,10 @@ class PhotoUploader {
     String path,
     PhotoKind kind, {
     String? listingId,
+    UploadTask? task,
   }) async {
     final bytes = await compress(path, kind);
+    task?.check();
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.uid != uid) {
       throw const PhotoUploadException(
@@ -75,9 +96,10 @@ class PhotoUploader {
         emulatorPath:
             'users/$uid/$folder/${DateTime.now().microsecondsSinceEpoch}.jpg',
         token: token,
+        task: task,
       );
     }
-    return send(bytes, kind);
+    return send(bytes, kind, task: task);
   }
 
   static Future<Uint8List> compress(String path, PhotoKind kind) async {
@@ -100,6 +122,7 @@ class PhotoUploader {
         minWidth: (width * scale).floor().clamp(1, kind.edge),
         minHeight: (height * scale).floor().clamp(1, kind.edge),
         quality: kind.quality,
+        autoCorrectionAngle: true,
         keepExif: false,
       );
       if (result != null && result.isNotEmpty) return result;
@@ -115,6 +138,7 @@ class PhotoUploader {
     Uint8List bytes,
     PhotoKind kind, {
     String? emulatorPath,
+    UploadTask? task,
     String? token,
   }) async {
     if (bytes.isEmpty || bytes.length > kind.maxBytes) {
@@ -122,7 +146,9 @@ class PhotoUploader {
         'Ảnh trống hoặc quá lớn sau khi nén. Hãy chọn ảnh khác.',
       );
     }
+    task?.check();
     final transport = client ?? http.Client();
+    task?._transport = transport;
     try {
       final http.BaseRequest request;
       if (emulatorPath != null) {
@@ -162,6 +188,7 @@ class PhotoUploader {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 45));
+      task?.check();
       if (response.statusCode != 200) {
         throw PhotoUploadException(
           'Tải ảnh thất bại (HTTP ${response.statusCode}). Hãy thử lại.',
@@ -199,12 +226,14 @@ class PhotoUploader {
         'Dịch vụ ảnh trả về dữ liệu không hợp lệ.',
       );
     } on http.ClientException {
+      task?.check();
       throw const PhotoUploadException(
         'Không kết nối được dịch vụ ảnh. Kiểm tra mạng và thử lại.',
       );
     } on IOException {
       throw const PhotoUploadException('Mất kết nối khi tải ảnh. Hãy thử lại.');
     } finally {
+      task?._transport = null;
       if (client == null) transport.close();
     }
   }
