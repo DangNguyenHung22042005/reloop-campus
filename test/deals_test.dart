@@ -1,3 +1,4 @@
+import 'package:reloop_campus/features/deals/community.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,9 +24,25 @@ Deal sample(DealState state, {String mode = 'sell', String actor = 'buyer'}) =>
       'due': mode == 'borrow' ? Timestamp.fromDate(DateTime(2035)) : null,
     });
 
+class _Community extends Community {
+  _Community(super.uid);
+  final sent = <Fields>[];
+  @override
+  Stream<List<Fields>> reviews({required bool sent}) =>
+      Stream.value(sent ? this.sent : []);
+  @override
+  Stream<List<Fields>> scores() => Stream.value([]);
+  @override
+  Future<void> review(Deal deal, int stars, String note) async {
+    sent.add({'deal': deal.id, 'stars': stars, 'note': note});
+  }
+}
+
 class _Repo implements DealRepository {
   _Repo(this.deal, {this.uid = 'seller'});
   final Deal deal;
+  @override
+  late final _Community community = _Community(uid);
   DealState? result;
   @override
   final String uid;
@@ -47,6 +64,76 @@ class _Repo implements DealRepository {
 }
 
 void main() {
+  testWidgets('Gửi đánh giá một lần và mở lại giao dịch', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final repo = _Repo(sample(DealState.completed));
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: ReviewInbox(repo)),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Đánh giá ngay'));
+    await tester.tap(find.text('Đánh giá ngay'));
+    await tester.pumpAndSettle();
+    final choice = find.textContaining('5/5 · Hẹn đúng giờ');
+    await tester.ensureVisible(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lưu đánh giá'));
+    await tester.pumpAndSettle();
+    expect(repo.community.sent.single['stars'], 5);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: AppTheme.light,
+        home: DealDetail(repo: repo, id: 'abc'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn đã đánh giá 5/5'), findsOneWidget);
+    expect(find.text('Đánh giá người giao dịch'), findsNothing);
+  });
+
+  test('Tác động đếm một lần theo mã và tách tháng, kể cả tháng nhuận', () {
+    final d = sample(DealState.completed);
+    d.data['at'] = Timestamp.fromDate(DateTime(2024, 2, 29));
+    final loan = Deal('loan', {
+      ...sample(DealState.returned, mode: 'borrow').data,
+      'at': Timestamp.fromDate(DateTime(2024, 3)),
+    });
+    final impact = Impact([
+      d,
+      d,
+      loan,
+      sample(DealState.cancelled),
+      sample(DealState.borrowed, mode: 'borrow'),
+    ]);
+    expect(impact.items.length, 2);
+    expect(impact.weeks(DateTime(2024, 2)), [0, 0, 0, 0, 1]);
+    expect(impact.month(DateTime(2024, 3)).items.single.id, 'loan');
+    expect(averageStars([4, 5]), '4,5/5 · 2 đánh giá');
+  });
+  testWidgets('Huy hiệu và báo cáo tháng trên màn hình nhỏ', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final repo = _Repo(sample(DealState.completed));
+    for (final page in [
+      GreenJourney(repo),
+      GreenJourney(repo, monthly: true),
+      GreenJourney(repo, threshold: 1),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(key: UniqueKey(), theme: AppTheme.light, home: page),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.text('HUY HIỆU ĐÃ MỞ KHÓA'), findsOneWidget);
+  });
+
   test('Chỉ bên nhận được chấp nhận đề nghị hoặc lịch', () {
     final offer = sample(DealState.offered);
     expect(offer.actions('buyer'), [DealState.withdrawn]);

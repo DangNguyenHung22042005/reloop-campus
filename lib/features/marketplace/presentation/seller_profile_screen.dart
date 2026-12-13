@@ -1,3 +1,4 @@
+import '../../deals/deal_screens.dart';
 import '../../safety/domain/report_models.dart';
 import '../../safety/presentation/report_screen.dart';
 
@@ -365,6 +366,7 @@ class _PublicSellerScreenState extends State<_PublicSellerScreen> {
                 ),
               ),
             const SizedBox(height: 20),
+            PublicRating(widget.uid),
             const SectionHeader(title: 'Tin đang đăng'),
             ListenableBuilder(
               listenable: widget.store,

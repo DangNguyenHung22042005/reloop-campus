@@ -65,7 +65,9 @@ class ListingGridCard extends StatelessWidget {
                         visualDensity: VisualDensity.compact,
                         style: IconButton.styleFrom(
                           backgroundColor: AppColors.paper,
-                          foregroundColor: AppColors.forest,
+                          foregroundColor: marketplace.isSaved(listing.id)
+                              ? AppColors.red
+                              : AppColors.forest,
                         ),
                         onPressed: () => toggleListingSaved(
                           context,
@@ -216,7 +218,9 @@ class ListingListCard extends StatelessWidget {
                   store.isSaved(listing.id)
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
-                  color: AppColors.forest,
+                  color: store.isSaved(listing.id)
+                      ? AppColors.red
+                      : AppColors.forest,
                 ),
               ),
             ),

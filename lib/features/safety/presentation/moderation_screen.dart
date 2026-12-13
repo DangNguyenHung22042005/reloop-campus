@@ -55,6 +55,8 @@ class _ReviewState extends State<_Review> {
     'listing': 'Tin đăng',
     'user': 'Tài khoản',
     'conversation': 'Hội thoại',
+    'deal': 'Sự cố giao dịch',
+    'support': 'Hỗ trợ',
   };
   final reports = FirebaseFirestore.instance
       .collection('reports')

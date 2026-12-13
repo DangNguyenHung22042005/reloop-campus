@@ -251,9 +251,40 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
  await act(z,seller,'scheduled');
  await act(z,b,'completed',{},403);
  await act(z,seller,'handed');
+ function feedback(d,author,target,side,stars=5){
+  const review='reviews/'+d.id+'_'+side,score='publicProfiles/'+target.uid+'/scores/'+d.id;
+  track(review);track(score);
+  const pair=[writeDocument(review,{deal:d.id,author:author.uid,target:target.uid,note:'Test'},['at']),writeDocument(score,{},[])];
+  for(const w of pair)w.update.fields.stars=num(stars);
+  return pair;
+ }
+ const pair=feedback(z,b,seller,'buyer');
+ await commit(b,pair,403);
  const stale=structuredClone(z);
  await act(z,b,'completed');
  await act(stale,b,'completed',{},403);
+ await commit(b,pair[0],403);
+ await commit(b,pair[1],403);
+ await commit(b,feedback(z,b,seller,'buyer',6),403);
+ await commit(b,feedback(z,b,b,'buyer'),403);
+ await commit(c,feedback(z,c,seller,'buyer'),403);
+ await commit(winner.u,feedback(winner,winner.u,seller,'buyer'),403);
+ await commit(b,pair);
+ await commit(b,pair,403);
+ await commit(seller,feedback(z,seller,b,'seller',4));
+ await readDocument('reviews/'+z.id+'_buyer',seller);
+ await readDocument('reviews/'+z.id+'_buyer',c,403);
+ await readDocument('publicProfiles/'+seller.uid+'/scores/'+z.id,c);
+ for(const kind of ['support','deal']){
+  const path='reports/'+random();track(path);
+  const ticket=writeDocument(path,{targetType:kind,targetId:kind==='support'?b.uid:z.id,reason:'other',details:'Test issue',status:'pending',reporterId:b.uid},['createdAt']);
+  await commit(b,ticket);
+  await readDocument(path,seller,403);
+  const invalid='reports/'+random();track(invalid);
+  ticket.update.name=documents+'/'+invalid;ticket.update.fields.reporterId=str(c.uid);
+  await commit(c,ticket,403);
+ }
+ console.log('PASS both reviews, unique scores, private notes, support and deal issues');
  assert.equal((await read(item,seller)).status.stringValue,'sold');
  for(const who of [b,seller]){
   const doc=await read('deals/'+z.id,who);

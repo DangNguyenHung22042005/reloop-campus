@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'community.dart';
+
 import '../marketplace/domain/marketplace_models.dart';
 
 typedef Fields = Map<String, dynamic>;
@@ -92,6 +94,7 @@ class DealRepository {
     : db = firestore ?? FirebaseFirestore.instance;
   final String uid;
   final FirebaseFirestore db;
+  late final community = Community(uid, firestore: db);
   CollectionReference<Fields> get deals => db.collection('deals');
   DocumentReference<Fields> _item(String seller, String listing) => db
       .collection('users')

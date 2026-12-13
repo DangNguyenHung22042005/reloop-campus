@@ -66,6 +66,7 @@ class AccountStore extends ChangeNotifier {
   String _key = 'demo-ui';
   String? _uid;
   String? get uid => _uid;
+  String? get cloudUid => _profileRepository == null ? null : _uid;
   AccountProfileRepository? _profileRepository;
   Object? _profileSyncError;
   AccountDocuments? _documents;
