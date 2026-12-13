@@ -58,6 +58,24 @@ class AccountDocuments {
       .delete()
       .timeout(const Duration(seconds: 15));
 
+  Future<void> saveMeeting(String id, Map<String, dynamic> data) async {
+    final batch = _user.firestore.batch();
+    batch.set(_user.collection('appointments').doc(id), data);
+    final dest = _user.firestore
+        .collection('users')
+        .doc(data['sellerUid'] as String)
+        .collection('meetingAlerts')
+        .doc('${_user.id}_$id');
+    batch.set(dest, {
+      'buyer': _user.id,
+      'appointment': id,
+      'at': FieldValue.serverTimestamp(),
+      for (final key in ['listing', 'when', 'location', 'status'])
+        key: data[key],
+    });
+    await batch.commit().timeout(const Duration(seconds: 15));
+  }
+
   Future<void> backfillAppointment(String id, Map<String, dynamic> data) async {
     final document = _user.collection('appointments').doc(id);
     await _user.firestore.runTransaction((transaction) async {

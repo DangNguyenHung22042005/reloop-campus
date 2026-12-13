@@ -19,8 +19,11 @@ class DemoAppointment {
     required this.payment,
     required this.mode,
     this.status = 'scheduled',
+    this.sellerUid = '',
+    this.listing = '',
   });
   final String id, title, price, image, seller, location, when, payment, mode;
+  final String sellerUid, listing;
   String status;
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -33,6 +36,8 @@ class DemoAppointment {
     'payment': payment,
     'mode': mode,
     'status': status,
+    if (sellerUid.isNotEmpty) 'sellerUid': sellerUid,
+    if (listing.isNotEmpty) 'listing': listing,
   };
   factory DemoAppointment.fromJson(Map<String, dynamic> j) => DemoAppointment(
     id: j['id'],
@@ -45,6 +50,8 @@ class DemoAppointment {
     payment: j['payment'],
     mode: j['mode'],
     status: j['status'],
+    sellerUid: j['sellerUid'] ?? '',
+    listing: j['listing'] ?? '',
   );
   String get statusLabel => switch (status) {
     'completed' => 'Đã hoàn tất',
@@ -241,7 +248,13 @@ class AccountStore extends ChangeNotifier {
         !appointment.image.startsWith('assets/')) {
       data['image'] = '';
     }
-    await documents?.write('appointments', appointment.id, data);
+    if (appointment.sellerUid.isNotEmpty &&
+        appointment.sellerUid != _uid &&
+        appointment.listing.startsWith('user-')) {
+      await documents?.saveMeeting(appointment.id, data);
+    } else {
+      await documents?.write('appointments', appointment.id, data);
+    }
     if (!identical(documents, _documents)) return;
     appointment.status = targetStatus;
     final index = appointments.indexWhere((item) => item.id == appointment.id);

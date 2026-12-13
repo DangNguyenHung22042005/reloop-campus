@@ -1,6 +1,6 @@
 import '../../marketplace/domain/marketplace_models.dart';
 
-enum MessageStatus { sent, delivered, read }
+enum MessageStatus { sent, delivered, read, sending, failed }
 
 enum MessageKind { text, meetupSuggestion, system }
 

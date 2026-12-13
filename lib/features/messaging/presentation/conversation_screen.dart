@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -39,18 +37,24 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
-  Timer? _replyTimer;
+  bool _reading = false;
 
   @override
   void initState() {
     super.initState();
-    widget.messagingStore.markRead(widget.conversationId);
+    widget.messagingStore.watch(widget.conversationId);
+    _scrollController.addListener(() {
+      if (_scrollController.offset < 60 &&
+          ModalRoute.isCurrentOf(context) == true) {
+        widget.messagingStore.markRead(widget.conversationId);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
   }
 
   @override
   void dispose() {
-    _replyTimer?.cancel();
+    widget.messagingStore.leave(widget.conversationId);
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -59,7 +63,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _scrollToBottom() {
     if (!_scrollController.hasClients) return;
     _scrollController.animateTo(
-      _scrollController.position.maxScrollExtent,
+      0,
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
     );
@@ -67,15 +71,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _send([String? quickText]) {
     final text = quickText ?? _messageController.text;
+    if (text.trim().length > 1500) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tin nhắn tối đa 1.500 ký tự.')),
+      );
+      return;
+    }
     if (!widget.messagingStore.sendMessage(widget.conversationId, text)) return;
     _messageController.clear();
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-    _replyTimer?.cancel();
-    _replyTimer = Timer(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
-      widget.messagingStore.receiveDemoReply(widget.conversationId);
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-    });
   }
 
   void _openSafety() {
@@ -116,7 +120,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 ),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  widget.messagingStore.toggleMuted(conversation.id);
+                  widget.messagingStore.mute(conversation.id);
                 },
               ),
               ListTile(
@@ -131,9 +135,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppColors.red),
+                leading: const Icon(
+                  Icons.visibility_off_outlined,
+                  color: AppColors.red,
+                ),
                 title: const Text(
-                  'Xóa cuộc trò chuyện',
+                  'Ẩn cuộc trò chuyện',
                   style: TextStyle(color: AppColors.red),
                 ),
                 onTap: () {
@@ -152,9 +159,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Xóa cuộc trò chuyện?'),
+        title: const Text('Ẩn cuộc trò chuyện?'),
         content: const Text(
-          'Lịch sử tin nhắn demo sẽ bị xóa khỏi thiết bị này.',
+          'Chỉ ẩn ở tài khoản của bạn. Người kia vẫn xem được lịch sử. Hội thoại sẽ hiện lại khi có tin mới.',
           textAlign: TextAlign.center,
         ),
         actions: [
@@ -165,13 +172,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.red),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Xóa'),
+            child: const Text('Ẩn'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-    widget.messagingStore.deleteConversation(conversation.id);
+    if (!await widget.messagingStore.hide(conversation.id) || !mounted) return;
     Navigator.of(context).pop();
   }
 
@@ -193,14 +200,38 @@ class _ConversationScreenState extends State<ConversationScreen> {
             conversation.listingId,
           );
           final messages = widget.messagingStore.messagesFor(conversation.id);
+          final chat = widget.messagingStore;
+          final current = ModalRoute.isCurrentOf(context) ?? false;
+          if (current &&
+              conversation.unreadCount > 0 &&
+              chat.error == null &&
+              messages.isNotEmpty &&
+              !_reading) {
+            _reading = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _reading = false;
+              if (mounted &&
+                  ModalRoute.isCurrentOf(context) == true &&
+                  (!_scrollController.hasClients ||
+                      _scrollController.offset < 60)) {
+                chat.markRead(conversation.id);
+              }
+            });
+          }
           return Column(
             children: [
+              if (chat.error != null)
+                TextButton(
+                  onPressed: chat.reconnect,
+                  child: Text('${chat.error} Thử lại'),
+                ),
               _ConversationHeader(
                 conversation: conversation,
                 onBack: () => Navigator.of(context).pop(),
                 onMore: () => _showMore(conversation),
               ),
-              if (listing != null)
+              if (listing != null &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0)
                 _ListingContextCard(
                   listing: listing,
                   onTap: () => Navigator.of(context).push(
@@ -218,19 +249,47 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 child: messages.isEmpty
                     ? _EmptyMessages(name: conversation.participant.displayName)
                     : ListView.separated(
+                        reverse: true,
                         controller: _scrollController,
                         padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
-                        itemCount: messages.length,
+                        itemCount:
+                            messages.length +
+                            (chat.more(conversation.id) ? 1 : 0),
                         separatorBuilder: (_, _) => const SizedBox(height: 18),
-                        itemBuilder: (_, index) => _MessageBubble(
-                          message: messages[index],
-                          isMine:
-                              messages[index].senderId ==
-                              widget.messagingStore.currentUserId,
-                        ),
+                        itemBuilder: (_, index) {
+                          if (index == messages.length) {
+                            return TextButton(
+                              onPressed: () => chat.older(conversation.id),
+                              child: const Text('Tải tin nhắn trước'),
+                            );
+                          }
+                          final msg = messages[messages.length - 1 - index];
+                          return Column(
+                            children: [
+                              _MessageBubble(
+                                message: msg,
+                                isMine: msg.senderId == chat.currentUserId,
+                              ),
+                              if (msg.status == MessageStatus.failed)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    onPressed: conversation.isBlocked
+                                        ? null
+                                        : () => chat.retry(msg),
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text(
+                                      'Chưa gửi được · Thử lại',
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
               ),
-              if (!conversation.isBlocked)
+              if (!conversation.isBlocked &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0)
                 SizedBox(
                   height: 42,
                   child: ListView.separated(
@@ -292,8 +351,8 @@ class _ConversationHeader extends StatelessWidget {
                 conversation.isBlocked
                     ? 'Đã chặn'
                     : conversation.participant.verified
-                    ? 'Đã xác minh · đang hoạt động'
-                    : 'Đang hoạt động',
+                    ? 'Đã xác minh'
+                    : 'Thành viên ReLoop',
                 style: TextStyle(
                   fontSize: 11,
                   color: conversation.isBlocked
@@ -332,7 +391,7 @@ class _ListingContextCard extends StatelessWidget {
       child: Row(
         children: [
           ProductPhoto(
-            imageUrl: listing.imageUrls.first,
+            imageUrl: listing.thumbnail,
             width: 54,
             height: 54,
             borderRadius: 13,
@@ -442,7 +501,13 @@ class _MessageBubble extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              isMine ? '$_time ✓✓' : _time,
+              !isMine
+                  ? _time
+                  : message.status == MessageStatus.sending
+                  ? '$_time · Đang gửi…'
+                  : message.status == MessageStatus.failed
+                  ? _time
+                  : '$_time ✓',
               style: TextStyle(
                 fontSize: 9,
                 color: isMine ? Colors.white70 : AppColors.muted,
@@ -507,15 +572,11 @@ class _MessageComposer extends StatelessWidget {
             )
           : Row(
               children: [
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(Icons.add_rounded, color: AppColors.blue),
-                ),
                 Expanded(
                   child: TextField(
                     controller: controller,
                     minLines: 1,
-                    maxLines: 4,
+                    maxLines: 3,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => onSend(),
                     decoration: const InputDecoration(

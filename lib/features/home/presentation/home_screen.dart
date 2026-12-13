@@ -5,6 +5,7 @@ import '../../../core/widgets/product_photo.dart';
 import '../../../core/widgets/ui_helpers.dart';
 import '../../../core/widgets/v2_components.dart';
 import '../../account/presentation/account_screens.dart';
+import '../../account/application/account_store.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/domain/marketplace_models.dart';
 import '../../marketplace/presentation/item_detail_screen.dart';
@@ -174,13 +175,30 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   TextButton.icon(
-                    onPressed: () =>
-                        openAccountPage(context, const NotificationsScreen()),
+                    onPressed: () => openAccountPage(
+                      context,
+                      NotificationsScreen(
+                        chat: messagingStore,
+                        market: store,
+                        reports: reportStore,
+                      ),
+                    ),
                     icon: const Icon(
                       Icons.notifications_none_rounded,
                       size: 18,
                     ),
-                    label: const Text('Thông báo'),
+                    label: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        messagingStore,
+                        AccountStore.instance,
+                      ]),
+                      builder: (_, _) => Text(
+                        AccountStore.instance.messages &&
+                                messagingStore.alerts.isNotEmpty
+                            ? 'Thông báo (${messagingStore.alerts.length})'
+                            : 'Thông báo',
+                      ),
+                    ),
                   ),
                 ],
               ),

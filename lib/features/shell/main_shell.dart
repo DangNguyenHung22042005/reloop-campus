@@ -11,7 +11,7 @@ import '../home/presentation/home_screen.dart';
 import '../listing/presentation/create_listing_screen.dart';
 import '../marketplace/application/marketplace_store.dart';
 import '../messaging/application/messaging_store.dart';
-import '../messaging/data/mock_messaging_repository.dart';
+import '../messaging/application/cloud_messaging_store.dart';
 import '../messaging/presentation/conversation_list_screen.dart';
 import '../profile/presentation/profile_screen.dart';
 import '../safety/application/report_store.dart';
@@ -50,10 +50,7 @@ class _MainShellState extends State<MainShell> {
     seller: _currentSeller,
     documents: AccountDocuments(widget.uid),
   );
-  late final MessagingStore _messagingStore = MessagingStore(
-    MockMessagingRepository(viewerUid: widget.uid),
-    currentUserId: widget.uid,
-  );
+  late final MessagingStore _messagingStore = CloudMessagingStore(widget.uid);
   late final ReportStore _reportStore = ReportStore(
     repository: FirebaseReportRepository(),
   );
@@ -90,11 +87,33 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    _messagingStore.notices.addListener(_showNotice);
     unawaited(_marketplaceStore.sync());
+  }
+
+  void _showNotice() {
+    final notice = _messagingStore.notices.value;
+    if (!mounted || notice == null) return;
+    final account = AccountStore.instance;
+    final enabled = switch (notice.kind) {
+      NoticeKind.message => account.messages,
+      NoticeKind.completed => account.extraNotifications['completed'] ?? true,
+      NoticeKind.meeting => account.reminders,
+    };
+    if (!enabled) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(notice.text),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   @override
   void dispose() {
+    _messagingStore.notices.removeListener(_showNotice);
     _marketplaceStore.dispose();
     _messagingStore.dispose();
     _reportStore.dispose();
@@ -126,15 +145,19 @@ class _MainShellState extends State<MainShell> {
                 (Icons.person_outline_rounded, 'Hồ sơ'),
               ].indexed)
                 Expanded(
-                  child: _CampusTab(
-                    icon: icon,
-                    label: label,
-                    selected: index == _currentIndex,
-                    create: index == 2,
-                    onTap: () {
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      setState(() => _currentIndex = index);
-                    },
+                  child: ListenableBuilder(
+                    listenable: _messagingStore,
+                    builder: (context, _) => CampusTab(
+                      count: index == 3 ? _messagingStore.alerts.length : 0,
+                      icon: icon,
+                      label: label,
+                      selected: index == _currentIndex,
+                      create: index == 2,
+                      onTap: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        setState(() => _currentIndex = index);
+                      },
+                    ),
                   ),
                 ),
             ],
@@ -145,8 +168,10 @@ class _MainShellState extends State<MainShell> {
   );
 }
 
-class _CampusTab extends StatelessWidget {
-  const _CampusTab({
+class CampusTab extends StatelessWidget {
+  const CampusTab({
+    super.key,
+    required this.count,
     required this.icon,
     required this.label,
     required this.selected,
@@ -154,6 +179,7 @@ class _CampusTab extends StatelessWidget {
     required this.onTap,
   });
 
+  final int count;
   final IconData icon;
   final String label;
   final bool selected;
@@ -187,10 +213,16 @@ class _CampusTab extends StatelessWidget {
                         : Colors.transparent,
                     shape: const StadiumBorder(),
                   ),
-                  child: Icon(
-                    icon,
-                    size: 22,
-                    color: highlighted ? AppColors.forest : AppColors.cream,
+                  child: Badge.count(
+                    count: count,
+                    isLabelVisible: count > 0,
+                    child: Center(
+                      child: Icon(
+                        icon,
+                        size: 22,
+                        color: highlighted ? AppColors.forest : AppColors.cream,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 3),
