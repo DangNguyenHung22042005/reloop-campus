@@ -13,6 +13,7 @@ import '../../marketplace/domain/marketplace_models.dart';
 import '../../marketplace/presentation/item_detail_screen.dart';
 import '../../marketplace/presentation/saved_listings_screen.dart';
 import '../../marketplace/presentation/widgets/listing_cards.dart';
+import '../../marketplace/presentation/widgets/listing_shelf.dart';
 import '../../messaging/application/messaging_store.dart';
 import '../../safety/application/report_store.dart';
 
@@ -34,12 +35,13 @@ class HomeScreen extends StatelessWidget {
     BuildContext context,
     Listing listing, {
     bool spotlight = false,
+    String? tag,
   }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ItemDetailScreen(
           listing: listing,
-          coverTag: spotlight ? 'spotlight-${listing.id}' : null,
+          coverTag: spotlight ? 'spotlight-${listing.id}' : tag,
           store: store,
           messagingStore: messagingStore,
           reportStore: reportStore,
@@ -56,7 +58,10 @@ class HomeScreen extends StatelessWidget {
       builder: (context, _) {
         final featured = store.homePage;
         final spotlight = featured.isEmpty ? null : featured.first;
-        final cards = featured;
+        final picks = store.forYou.take(4).toList();
+        final cards = featured.where((i) => !picks.contains(i)).toList();
+        void open(Listing item, String tag) =>
+            _openDetail(context, item, tag: tag);
         return RefreshIndicator(
           onRefresh: store.sync,
           child: ListView(
@@ -124,15 +129,97 @@ class HomeScreen extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
-              SectionHeader(
-                title: 'Mới lên kệ',
-                action: 'Xem thêm →',
-                onAction: () => onSearchTap('Tất cả'),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      store.personalized ? 'Dành cho bạn' : 'Tin mới nhất',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cá nhân hóa',
+                    onPressed: () => showModalBottomSheet<void>(
+                      context: context,
+                      showDragHandle: true,
+                      useSafeArea: true,
+                      isScrollControlled: true,
+                      builder: (_) => _DiscoverySettings(store),
+                    ),
+                    icon: const Icon(Icons.tune_rounded),
+                  ),
+                ],
               ),
+              if (store.discoveryFailed || store.popularFailed)
+                TextButton.icon(
+                  onPressed: store.startDiscovery,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Thử lại đồng bộ gợi ý'),
+                ),
+              if (store.personalized)
+                Text(
+                  store.hasInterests
+                      ? 'Từ hoạt động của bạn trên ReLoop'
+                      : 'Tin mới nhất khi chưa có sở thích',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              const SizedBox(height: 10),
+              if (picks.isNotEmpty) ...[
+                for (var i = 0; i < picks.length; i += 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var j = i; j < i + 2; j++) ...[
+                          if (j > i) const SizedBox(width: 12),
+                          Expanded(
+                            child: j >= picks.length
+                                ? const SizedBox.shrink()
+                                : ListingGridCard(
+                                    listing: picks[j],
+                                    store: store,
+                                    coverTag: 'pick-${picks[j].id}',
+                                    onTap: () =>
+                                        open(picks[j], 'pick-${picks[j].id}'),
+                                  ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                if (store.personalized)
+                  ListingShelf(
+                    title: 'Vừa xem',
+                    items: store.recent,
+                    store: store,
+                    onOpen: open,
+                    empty: 'Mở một món đồ để xem lại tại đây.',
+                  ),
+                ListingShelf(
+                  title: 'Đồ miễn phí',
+                  items: store.freeItems,
+                  store: store,
+                  onOpen: open,
+                  empty: 'Chưa có món được tặng.',
+                ),
+                ListingShelf(
+                  title: 'Đang được quan tâm',
+                  items: store.popular.take(10).toList(),
+                  store: store,
+                  onOpen: open,
+                  empty: 'Chưa có lượt xem từ cộng đồng.',
+                ),
+              ],
+              if (cards.isNotEmpty)
+                SectionHeader(
+                  title: 'Tin khác',
+                  action: 'Xem thêm →',
+                  onAction: () => onSearchTap('Tất cả'),
+                ),
               if (store.feedFailed ||
                   store.syncFailed ||
-                  cards.isEmpty && !store.busy)
+                  picks.isEmpty && !store.busy)
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(18),
@@ -161,7 +248,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (cards.isEmpty && store.busy && !store.syncFailed)
+              if (picks.isEmpty && store.busy && !store.syncFailed)
                 const Row(
                   children: [
                     Expanded(child: LoadingSurface()),
@@ -189,7 +276,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (store.busy && cards.isNotEmpty)
+              if (store.busy && picks.isNotEmpty)
                 const LinearProgressIndicator()
               else if (store.hasMoreHome && !store.feedFailed)
                 OutlinedButton(
@@ -312,6 +399,94 @@ class _Spotlight extends StatelessWidget {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _DiscoverySettings extends StatelessWidget {
+  const _DiscoverySettings(this.store);
+  final MarketplaceStore store;
+  Future<void> _change(
+    BuildContext context,
+    bool enabled, {
+    bool clear = false,
+  }) async {
+    if (clear || !enabled) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(clear ? 'Xóa lịch sử?' : 'Tắt cá nhân hóa?'),
+          content: const Text(
+            'Lịch sử xem và tín hiệu gợi ý sẽ bị xóa trên các thiết bị của tài khoản này. Đồ đã lưu, giao dịch và tổng lượt xem cộng đồng vẫn được giữ.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(clear ? 'Xóa' : 'Tắt và xóa'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) return;
+    }
+    final success = await store.resetDiscovery(enabled);
+    if (!context.mounted || !success) return;
+    Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          clear
+              ? 'Đã xóa lịch sử gợi ý'
+              : enabled
+              ? 'Đã bật cá nhân hóa'
+              : 'Đã tắt cá nhân hóa và xóa lịch sử',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
+      child: ListenableBuilder(
+        listenable: store,
+        builder: (ctx, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Cá nhân hóa', style: Theme.of(ctx).textTheme.headlineMedium),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Gợi ý theo sở thích'),
+              value: store.personalized,
+              onChanged: store.historyReady && !store.changingDiscovery
+                  ? (v) => _change(ctx, v)
+                  : null,
+            ),
+            const Text(
+              'ReLoop dùng lượt xem, tìm kiếm, lưu món, đề nghị và giao dịch hoàn tất để sắp xếp gợi ý riêng. Khi tắt, ứng dụng ngừng ghi các hoạt động này cho gợi ý.',
+            ),
+            if (store.changingDiscovery) const LinearProgressIndicator(),
+            if (store.discoveryFailed || !store.historyReady)
+              TextButton(
+                onPressed: store.startDiscovery,
+                child: const Text('Chưa đồng bộ được. Thử lại'),
+              ),
+            if (store.personalized)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _change(ctx, true, clear: true),
+                label: const Text('Xóa lịch sử'),
+              ),
           ],
         ),
       ),

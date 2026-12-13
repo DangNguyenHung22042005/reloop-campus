@@ -27,6 +27,36 @@ service cloud.firestore {
     }
   }
 
+  // Bounded per-account history. A reset invalidates writes from older sessions.
+  match /users/{uid}/discovery/home {
+    allow get: if owns(uid);
+    function valid(d) {
+      return d.keys().hasOnly(['enabled','since','events','at'])
+        && d.enabled is bool && d.since is timestamp && d.at == request.time
+        && d.events is list && d.events.size() <= 80;
+    }
+    allow create: if owns(uid) && valid(request.resource.data)
+      && request.resource.data.since == request.time && request.resource.data.events.size() == 0;
+    allow update: if owns(uid) && valid(request.resource.data)
+      && ((request.resource.data.events.size() == 0 && request.resource.data.since == request.time)
+        || (request.resource.data.enabled && resource.data.enabled
+          && request.resource.data.since == resource.data.since));
+  }
+  match /interest/{listing} {
+    allow read: if request.auth != null;
+    function validInterest(d) {
+      let history = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/discovery/home).data;
+      return history.enabled && history.at == request.time
+        && history.events[0].kind == 'view' && history.events[0].id == listing
+        && d.keys().hasOnly(['count','seller','at']) && d.at == request.time
+        && d.count is int && d.seller != request.auth.uid && published(d.seller, listing);
+    }
+    allow create: if request.auth != null && request.resource.data.count == 1
+      && validInterest(request.resource.data);
+    allow update: if request.auth != null && request.resource.data.count == resource.data.count + 1
+      && request.resource.data.seller == resource.data.seller && validInterest(request.resource.data);
+  }
+
   match /users/{uid}/savedListings/{listingId} {
     allow read, delete: if owns(uid);
     allow create, update: if owns(uid)

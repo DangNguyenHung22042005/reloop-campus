@@ -325,16 +325,21 @@ class _SearchScreenState extends State<SearchScreen> {
                         child: ListingListCard(
                           listing: listing,
                           store: widget.store,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ItemDetailScreen(
-                                listing: listing,
-                                store: widget.store,
-                                messagingStore: widget.messagingStore,
-                                reportStore: widget.reportStore,
+                          onTap: () {
+                            if (widget.store.query.trim().isNotEmpty) {
+                              _submitSearch(widget.store.query);
+                            }
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => ItemDetailScreen(
+                                  listing: listing,
+                                  store: widget.store,
+                                  messagingStore: widget.messagingStore,
+                                  reportStore: widget.reportStore,
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
                       );
                     },
