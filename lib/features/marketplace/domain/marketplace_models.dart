@@ -62,6 +62,7 @@ class Listing {
     required this.seller,
     required this.createdAt,
     required this.conditionDetail,
+    this.cardColor,
     this.swapFor = '',
     this.loanPeriod = '',
     this.returnTerms = '',
@@ -75,6 +76,7 @@ class Listing {
   final String title;
   final String description;
   final List<String> imageUrls;
+  final String? cardColor;
   final int? price;
   final String category;
   final ItemCondition condition;
@@ -105,6 +107,7 @@ class Listing {
     String? title,
     String? description,
     List<String>? imageUrls,
+    String? cardColor,
     int? price,
     bool clearPrice = false,
     String? category,
@@ -126,6 +129,12 @@ class Listing {
     title: title ?? this.title,
     description: description ?? this.description,
     imageUrls: imageUrls ?? this.imageUrls,
+    cardColor:
+        cardColor ??
+        (imageUrls == null ||
+                imageUrls.firstOrNull == this.imageUrls.firstOrNull
+            ? this.cardColor
+            : null),
     price: clearPrice ? null : (price ?? this.price),
     category: category ?? this.category,
     condition: condition ?? this.condition,

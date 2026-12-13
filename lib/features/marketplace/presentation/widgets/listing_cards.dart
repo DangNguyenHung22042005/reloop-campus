@@ -4,6 +4,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/product_photo.dart';
 import '../../../../core/widgets/ui_helpers.dart';
 import '../../application/marketplace_store.dart';
+import '../../data/cover_palette.dart';
 import '../../domain/marketplace_models.dart';
 
 class ListingGridCard extends StatelessWidget {
@@ -20,7 +21,10 @@ class ListingGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = listingPhotoTint(listing);
+    return _adaptiveCard(listing, _buildCard);
+  }
+
+  Widget _buildCard(Color color) {
     final subtitle = switch (listing.exchangeModes.firstOrNull) {
       ExchangeMode.giveAway => 'Tặng',
       ExchangeMode.swap => 'Đổi',
@@ -56,7 +60,7 @@ class ListingGridCard extends StatelessWidget {
                     right: 4,
                     child: AnimatedBuilder(
                       animation: marketplace,
-                      builder: (_, _) => IconButton.filled(
+                      builder: (context, _) => IconButton.filled(
                         tooltip: 'Lưu món đồ',
                         visualDensity: VisualDensity.compact,
                         style: IconButton.styleFrom(
@@ -113,12 +117,24 @@ class ListingGridCard extends StatelessWidget {
   }
 }
 
-Color listingPhotoTint(Listing listing) => switch (listing.id) {
-  'ergonomic-chair' => AppColors.lavender,
-  'ux-books' => AppColors.cream,
-  'mini-bike' => AppColors.coral,
-  _ => AppColors.mint,
-};
+Color listingPhotoTint(Listing listing) =>
+    (CoverTone.parse(listing.cardColor) ??
+            CoverPalette.cached(listing.imageUrls.firstOrNull ?? "") ??
+            CoverTone.fallback(listing.category))
+        .color;
+
+Widget _adaptiveCard(Listing listing, Widget Function(Color) build) {
+  final cover = listing.imageUrls.firstOrNull;
+  final fallback = listingPhotoTint(listing);
+  if (listing.cardColor != null || cover == null) return build(fallback);
+  final cached = CoverPalette.cached(cover);
+  if (cached != null) return build(cached.color);
+  return FutureBuilder<CoverTone?>(
+    key: ValueKey(cover),
+    future: CoverPalette.detect(cover),
+    builder: (_, snapshot) => build(snapshot.data?.color ?? fallback),
+  );
+}
 
 class ListingListCard extends StatelessWidget {
   const ListingListCard({
@@ -134,13 +150,17 @@ class ListingListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _adaptiveCard(listing, (color) => _buildCard(context, color));
+  }
+
+  Widget _buildCard(BuildContext context, Color color) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: AppColors.cream,
+          color: color,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -151,7 +171,7 @@ class ListingListCard extends StatelessWidget {
                 imageUrl: listing.thumbnail,
                 width: 96,
                 height: 96,
-                backgroundColor: listingPhotoTint(listing),
+                backgroundColor: color,
                 borderRadius: 16,
               ),
             ),
@@ -173,18 +193,17 @@ class ListingListCard extends StatelessWidget {
                             listing.exchangeModes.first != ExchangeMode.giveAway
                         ? listing.primaryModeLabel
                         : listing.formattedPrice,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
-                      color: listing.price == null
-                          ? AppColors.green
-                          : AppColors.blue,
+                      color: AppColors.forest,
                     ),
                   ),
                   const SizedBox(height: 7),
                   Text(
                     '${listing.distanceKm.toStringAsFixed(1)} km · ${listing.seller.verified ? 'Đã xác minh' : listing.location}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.forest),
                   ),
                 ],
               ),
@@ -197,9 +216,7 @@ class ListingListCard extends StatelessWidget {
                   store.isSaved(listing.id)
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
-                  color: store.isSaved(listing.id)
-                      ? AppColors.red
-                      : AppColors.muted,
+                  color: AppColors.forest,
                 ),
               ),
             ),

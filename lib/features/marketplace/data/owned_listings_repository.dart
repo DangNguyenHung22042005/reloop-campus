@@ -3,14 +3,17 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/photo_uploader.dart';
 import '../../account/data/account_documents.dart';
 import '../domain/marketplace_models.dart';
+import 'cover_palette.dart';
 
 class OwnedListingsRepository {
   OwnedListingsRepository(
     this.uid,
     this.documents, {
+    this.detectTone = CoverPalette.detect,
     this.uploader = const PhotoUploader(),
   });
   final PhotoUploader uploader;
+  final Future<CoverTone?> Function(String) detectTone;
   final _pendingUrls = <(String, String), String>{};
 
   final String uid;
@@ -68,6 +71,7 @@ class OwnedListingsRepository {
     final detail = data['conditionDetail'] as Map<String, dynamic>;
     return Listing(
       id: data['id'] as String,
+      cardColor: CoverTone.parse(data['cardColor'] as String?)?.hex,
       published: data['published'] == true,
       swapFor: data['swapFor'] as String? ?? '',
       loanPeriod: data['loanPeriod'] as String? ?? '',
@@ -125,7 +129,14 @@ class OwnedListingsRepository {
     }
     task?.check();
     task?.progress(urls.length, urls.length);
+    final tone =
+        CoverTone.parse(listing.cardColor) ??
+        await detectTone(listing.imageUrls.first)
+            .timeout(const Duration(seconds: 5), onTimeout: () => null) ??
+        CoverTone.fallback(listing.category);
+    task?.check();
     final saved = listing.copyWith(
+      cardColor: tone.hex,
       imageUrls: urls,
       published: listing.status == ListingStatus.active,
     );
@@ -134,6 +145,7 @@ class OwnedListingsRepository {
       'ownerId': uid,
       'published': saved.status == ListingStatus.active,
       'coverUrl': urls.first,
+      'cardColor': saved.cardColor,
       'imagePaths': urls.map((url) => Uri.parse(url).path).toList(),
       'swapFor': saved.swapFor,
       'loanPeriod': saved.loanPeriod,
