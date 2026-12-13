@@ -1,3 +1,6 @@
+import '../../deals/deal_screens.dart';
+import '../../deals/deal_repository.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../messaging/application/messaging_store.dart';
@@ -664,8 +667,13 @@ class ReviewsScreen extends StatelessWidget {
       const Center(child: Text('Chưa có đánh giá')),
       const SizedBox(height: 24),
       OutlinedButton(
-        onPressed: () =>
-            openAccountPage(context, const AppointmentHistoryScreen()),
+        onPressed: switch (AccountStore.instance.uid) {
+          String uid => () => openAccountPage(
+            context,
+            DealHistory(repo: DealRepository(uid)),
+          ),
+          null => null,
+        },
         child: const Text('Xem lịch sử giao dịch'),
       ),
     ],
@@ -813,6 +821,8 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
+  late final repo = DealRepository(widget.chat.currentUserId);
+  late final updates = repo.inbox();
   late final _user = FirebaseFirestore.instance
       .collection('users')
       .doc(widget.chat.currentUserId);
@@ -842,6 +852,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           icon: const Icon(Icons.settings_outlined),
         ),
         children: [
+          if (chat is CloudMessagingStore)
+            ListTile(
+              tileColor: AppColors.lavender,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              leading: const Icon(Icons.handshake_outlined),
+              title: const Text('Đề nghị và lịch giao nhận'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openAccountPage(
+                context,
+                DealHistory(repo: DealRepository(chat.currentUserId)),
+              ),
+            ),
+          const SizedBox(height: 12),
           const Text('Tin nhắn chưa đọc'),
           if (!AccountStore.instance.messages)
             const Text('Đã tắt thông báo tin nhắn.')
@@ -871,7 +896,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
               ),
           const SizedBox(height: 20),
-          const Text('Lịch hẹn từ người mua'),
+          const Text('Lịch cũ từ người mua'),
           if (chat is CloudMessagingStore)
             StreamBuilder(
               stream: _incoming,
@@ -908,7 +933,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               },
             ),
           const SizedBox(height: 20),
-          const Text('Lịch bạn đã đặt'),
+          const Text('Lịch cũ bạn đã đặt'),
           if (chat is! CloudMessagingStore)
             for (final a in AccountStore.instance.appointments)
               ListTile(title: Text(a.title))

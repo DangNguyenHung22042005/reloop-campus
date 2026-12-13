@@ -390,7 +390,7 @@ class _AppointmentHistoryScreenState extends State<AppointmentHistoryScreen> {
           .where((a) => _filter == 'all' || a.status == _filter)
           .toList();
       return AccountPage(
-        title: 'Lịch sử giao dịch',
+        title: 'Lịch hẹn trước V2.6',
         children: [
           const InfoCard(
             icon: Icons.receipt_long_outlined,
@@ -434,7 +434,7 @@ class _AppointmentHistoryScreenState extends State<AppointmentHistoryScreen> {
                   Text('Chưa có lịch hẹn trong mục này'),
                   SizedBox(height: 8),
                   Text(
-                    'Mở một món đồ và chọn Đặt lịch giao dịch.',
+                    'Bạn chưa lưu lịch hẹn nào ở phiên bản cũ.',
                     textAlign: TextAlign.center,
                   ),
                 ],

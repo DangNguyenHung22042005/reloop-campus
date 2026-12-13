@@ -1,3 +1,6 @@
+import '../../deals/deal_screens.dart';
+import '../../deals/deal_repository.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -299,8 +302,20 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                           final listing = listings[index];
                           return _MyListingCard(
                             listing: listing,
-                            onTap: () => _openDetails(listing),
-                            onMore: () => _showActions(listing),
+                            onTap: () => listing.hold == null
+                                ? _openDetails(listing)
+                                : openDeal(
+                                    context,
+                                    DealRepository(listing.seller.id),
+                                    listing.hold!,
+                                  ),
+                            onMore: () => listing.hold == null
+                                ? _showActions(listing)
+                                : openDeal(
+                                    context,
+                                    DealRepository(listing.seller.id),
+                                    listing.hold!,
+                                  ),
                           );
                         },
                       ),
@@ -472,7 +487,9 @@ class _MyListingCard extends StatelessWidget {
                       const SizedBox(width: 5),
                       Flexible(
                         child: Text(
-                          listing.statusLabel,
+                          listing.hold == null
+                              ? listing.statusLabel
+                              : 'Đang giữ món',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -496,7 +513,9 @@ class _MyListingCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  listing.status == ListingStatus.active
+                  listing.hold != null
+                      ? 'Xem giao dịch'
+                      : listing.status == ListingStatus.active
                       ? 'Sẵn sàng nhận đề nghị'
                       : 'Chạm ••• để quản lý tin',
                   style: const TextStyle(fontSize: 10, color: AppColors.muted),

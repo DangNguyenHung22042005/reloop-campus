@@ -3,7 +3,8 @@ import '../../messaging/application/cloud_messaging_store.dart';
 import '../../account/presentation/settings_screens.dart';
 import '../../account/application/account_store.dart';
 import '../../account/presentation/account_screens.dart';
-import '../../account/presentation/appointment_screens.dart';
+import '../../deals/deal_screens.dart';
+import '../../deals/deal_repository.dart';
 import '../../../core/firebase/firebase_session.dart';
 
 import 'package:flutter/material.dart';
@@ -165,12 +166,7 @@ class ProfileScreen extends StatelessWidget {
                   onPressed: store.sync,
                   child: const Text('Thử đồng bộ tin đăng và đồ đã lưu'),
                 ),
-              _ImpactPanel(
-                completed: account.appointments
-                    .where((appointment) => appointment.status == 'completed')
-                    .length,
-                appointments: account.appointments.length,
-              ),
+              _DealStats(uid: messagingStore.currentUserId, account: account),
               const SizedBox(height: 16),
               _ProfileRow(
                 icon: Icons.favorite_border_rounded,
@@ -196,8 +192,12 @@ class ProfileScreen extends StatelessWidget {
                 icon: Icons.swap_horiz_rounded,
                 title: 'Lịch sử giao dịch',
                 color: AppColors.lavender,
-                onTap: () =>
-                    openAccountPage(context, const AppointmentHistoryScreen()),
+                onTap: () => openAccountPage(
+                  context,
+                  DealHistory(
+                    repo: DealRepository(messagingStore.currentUserId),
+                  ),
+                ),
               ),
               _ProfileRow(
                 icon: Icons.settings_outlined,
@@ -357,5 +357,34 @@ class _ProfileRow extends StatelessWidget {
       ),
       onTap: onTap,
     ),
+  );
+}
+
+class _DealStats extends StatefulWidget {
+  const _DealStats({required this.uid, required this.account});
+  final String uid;
+  final AccountStore account;
+  @override
+  State<_DealStats> createState() => _DealStatsState();
+}
+
+class _DealStatsState extends State<_DealStats> {
+  late final changes = DealRepository(widget.uid).inbox();
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: changes,
+    builder: (context, s) {
+      final items = s.data ?? <Deal>[];
+      return _ImpactPanel(
+        completed:
+            items.where((d) => d.state.success).length +
+            widget.account.appointments
+                .where((a) => a.status == 'completed')
+                .length,
+        appointments:
+            items.where((d) => d.date('meeting') != null).length +
+            widget.account.appointments.length,
+      );
+    },
   );
 }
