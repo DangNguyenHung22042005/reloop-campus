@@ -1,8 +1,30 @@
 {
-  "indexes": [],
-  "fieldOverrides": [{
-    "collectionGroup":"ownedListings",
-    "fieldPath":"published",
-    "indexes":[{"order":"ASCENDING","queryScope":"COLLECTION_GROUP"}]
-  }]
+  "indexes": [
+    {
+      "collectionGroup": "ownedListings",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "published",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "ownedListings",
+      "fieldPath": "published",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION_GROUP"
+        }
+      ]
+    }
+  ]
 }

@@ -41,6 +41,13 @@ class ItemDetailScreen extends StatefulWidget {
 class _ItemDetailScreenState extends State<ItemDetailScreen> {
   final _pageController = PageController();
   int _imageIndex = 0;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.store.requireCatalog();
+    });
+  }
 
   @override
   void dispose() {
@@ -49,10 +56,33 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   Listing? get _live => widget.store.listingById(widget.listing.id);
+  void _condition(BuildContext page) {
+    final listing = _live;
+    if (listing == null) return;
+    openAccountPage(
+      page,
+      ConditionDetailsScreen(
+        listing: listing,
+        store: widget.store,
+        onSeller: (ctx, item) => openAccountPage(
+          ctx,
+          SellerProfileScreen(
+            seller: item.seller,
+            store: widget.store,
+            messagingStore: widget.messagingStore,
+            reportStore: widget.reportStore,
+          ),
+        ),
+        onGallery: _openGallery,
+      ),
+    );
+  }
+
   void _openGallery() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ItemGalleryScreen(
+          onCondition: _condition,
           listing: _live ?? widget.listing,
           store: widget.store,
           initialIndex: _imageIndex.clamp(
@@ -157,7 +187,32 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     if (listing == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: Text('Tin này không còn hiển thị.')),
+        body: Center(
+          child: widget.store.busy
+              ? const CircularProgressIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.store.feedFailed)
+                      TextButton(
+                        onPressed: widget.store.sync,
+                        child: const Text('Thử tải lại tin'),
+                      )
+                    else ...[
+                      const Text('Tin đã ẩn, đã trao đổi hoặc đã xóa.'),
+                      if (widget.store.isSaved(widget.listing.id))
+                        TextButton(
+                          onPressed: () => toggleListingSaved(
+                            context,
+                            widget.store,
+                            widget.listing.id,
+                          ),
+                          child: const Text('Bỏ lưu'),
+                        ),
+                    ],
+                  ],
+                ),
+        ),
       );
     }
     final profile = listing.seller.id == widget.store.currentSeller.id
@@ -200,6 +255,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
         children: [
+          if (!listing.published || listing.status != ListingStatus.active)
+            Text(
+              listing.status == ListingStatus.active
+                  ? 'Tin riêng tư · Lưu lại để công khai'
+                  : listing.statusLabel,
+            ),
           AspectRatio(
             aspectRatio: 1.21,
             child: ClipRRect(
@@ -266,10 +327,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             children: [
               V2Pill(label: listing.primaryModeLabel, color: AppColors.lime),
               ActionChip(
-                onPressed: () => openAccountPage(
-                  context,
-                  ConditionDetailsScreen(listing: listing),
-                ),
+                onPressed: () => _condition(context),
                 avatar: const Icon(Icons.chevron_right_rounded, size: 16),
                 label: Text(listing.conditionLabel),
                 backgroundColor: AppColors.lavender,

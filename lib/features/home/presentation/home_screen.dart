@@ -46,9 +46,9 @@ class HomeScreen extends StatelessWidget {
     child: AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final featured = store.featuredListings;
+        final featured = store.homePage;
         final spotlight = featured.isEmpty ? null : featured.first;
-        final cards = featured.take(4).toList();
+        final cards = featured;
         return RefreshIndicator(
           onRefresh: store.sync,
           child: ListView(
@@ -87,9 +87,11 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   for (final (label, category, color) in const [
                     ('Tất cả', 'Tất cả', AppColors.lime),
-                    ('Góc học', 'Nội thất', AppColors.mint),
+                    ('Nội thất', 'Nội thất', AppColors.mint),
                     ('Sách', 'Sách', AppColors.lavender),
-                    ('Xe đạp', 'Di chuyển', AppColors.coral),
+                    ('Di chuyển', 'Di chuyển', AppColors.coral),
+                    ('Điện tử', 'Điện tử', AppColors.mint),
+                    ('Thời trang', 'Thời trang', AppColors.lavender),
                   ])
                     ActionChip(
                       onPressed: () => onSearchTap(category),
@@ -113,16 +115,21 @@ class HomeScreen extends StatelessWidget {
                 action: 'Xem thêm →',
                 onAction: () => onSearchTap('Tất cả'),
               ),
-              if (store.feedFailed)
+              if (store.feedFailed || store.syncFailed)
                 TextButton.icon(
                   onPressed: store.sync,
                   icon: const Icon(Icons.refresh),
                   label: const Text('Chưa tải được bảng tin. Thử lại'),
                 ),
-              if (cards.isEmpty)
+              if (cards.isEmpty &&
+                  !store.busy &&
+                  !store.feedFailed &&
+                  !store.syncFailed)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('Chưa có món đồ nổi bật.'),
+                  child: Text(
+                    'Chưa có tin công khai. Bạn có thể đăng món đầu tiên ở tab Tạo tin.',
+                  ),
                 ),
               for (var i = 0; i < cards.length; i += 2) ...[
                 Row(
@@ -134,6 +141,7 @@ class HomeScreen extends StatelessWidget {
                         child: j < cards.length
                             ? ListingGridCard(
                                 listing: cards[j],
+                                store: store,
                                 onTap: () => _openDetail(context, cards[j]),
                               )
                             : const SizedBox.shrink(),
@@ -143,6 +151,13 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
               ],
+              if (store.busy)
+                const LinearProgressIndicator()
+              else if (store.hasMoreHome && !store.feedFailed)
+                OutlinedButton(
+                  onPressed: store.nextHome,
+                  child: const Text('Tải thêm tin'),
+                ),
               Wrap(
                 spacing: 12,
                 children: [

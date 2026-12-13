@@ -244,6 +244,7 @@ async function main() {
   async function feed(){
     const result=await request(firestore+':runQuery',postJson({structuredQuery:{
       from:[{collectionId:'ownedListings',allDescendants:true}],
+      orderBy:[{field:{fieldPath:'createdAt'},direction:'DESCENDING'}],limit:13,
       where:{fieldFilter:{field:{fieldPath:'published'},op:'EQUAL',value:{booleanValue:true}}}
     }},other.firestore));
     return (await result.json()).filter(r=>r.document?.name===ownedListing.update.name);
@@ -251,6 +252,15 @@ async function main() {
   await commit(recovered,ownedListing);
   assert.equal((await feed()).length,1);
   await readDocument(listingPath, other);
+  const buyerEmail = 'buyer-'+other.uid.toLowerCase()+'@example.com';
+  const buyer = await authAccount('update',{idToken:other.token,email:buyerEmail,password});
+  const favorite = 'users/'+buyer.uid+'/savedListings/'+listingPath.split('/').pop();
+  await commit(buyer,writeDocument(favorite,{},['savedAt']));
+  const returning = await authAccount('signInWithPassword',{email:buyerEmail,password});
+  assert.equal(returning.uid,other.uid);
+  await readDocument(favorite,returning);
+  await readDocument(favorite,recovered,403);
+  console.log('PASS B saves A listing, signs in again, retains private favorite');
   const attack=structuredClone(ownedListing);
   attack.update.fields.ownerId.stringValue=other.uid;
   await commit(other,attack,403);

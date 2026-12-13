@@ -8,12 +8,24 @@ class AccountDocuments {
 
   final DocumentReference<Map<String, dynamic>> _user;
 
-  Stream<List<Map<String, dynamic>>> watchPublished() => _user.firestore
+  Stream<List<Map<String, dynamic>>> watchPublished(int limit) => _user
+      .firestore
       .collectionGroup('ownedListings')
       .where('published', isEqualTo: true)
+      .orderBy('createdAt', descending: true)
+      .limit(limit)
       .snapshots(includeMetadataChanges: true)
       .where((s) => !s.metadata.hasPendingWrites && !s.metadata.isFromCache)
       .map((s) => s.docs.map((d) => {...d.data(), 'id': d.id}).toList());
+
+  Future<List<String>> savedIds() async {
+    final rows = await _user
+        .collection('savedListings')
+        .orderBy('savedAt', descending: true)
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 12));
+    return rows.docs.map((d) => d.id).toList();
+  }
 
   Future<Map<String, dynamic>> publicSeller(String uid) async =>
       (await _user.firestore

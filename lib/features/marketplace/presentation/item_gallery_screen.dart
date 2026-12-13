@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
-import '../../../core/widgets/ui_helpers.dart';
+
 import '../../../core/widgets/v2_components.dart';
 import '../application/marketplace_store.dart';
 import '../domain/marketplace_models.dart';
@@ -15,11 +15,13 @@ class ItemGalleryScreen extends StatefulWidget {
     required this.listing,
     required this.store,
     this.initialIndex = 0,
+    required this.onCondition,
   });
 
   final Listing listing;
   final MarketplaceStore store;
   final int initialIndex;
+  final void Function(BuildContext) onCondition;
 
   @override
   State<ItemGalleryScreen> createState() => _ItemGalleryScreenState();
@@ -186,7 +188,7 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
                             : null,
                       ),
                       child: ProductPhoto(
-                        imageUrl: images[index],
+                        imageUrl: Listing.thumbnailFor(images[index]),
                         width: 62,
                         height: 62,
                         borderRadius: 10,
@@ -213,10 +215,9 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: V2Button(
-                  label: 'Chia sẻ tin',
-                  icon: Icons.share_outlined,
-                  onPressed: () =>
-                      DemoNotice.show(context, 'Đã sao chép liên kết demo'),
+                  label: 'Tình trạng',
+                  icon: Icons.fact_check_outlined,
+                  onPressed: () => widget.onCondition(context),
                 ),
               ),
             ],

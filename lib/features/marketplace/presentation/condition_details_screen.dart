@@ -2,16 +2,41 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
-import '../../../core/widgets/ui_helpers.dart';
+import '../application/marketplace_store.dart';
 import '../domain/marketplace_models.dart';
 
 class ConditionDetailsScreen extends StatelessWidget {
-  const ConditionDetailsScreen({super.key, required this.listing});
+  const ConditionDetailsScreen({
+    super.key,
+    required this.listing,
+    required this.store,
+    required this.onSeller,
+    required this.onGallery,
+  });
 
   final Listing listing;
+  final MarketplaceStore store;
+  final void Function(BuildContext, Listing) onSeller;
+  final VoidCallback onGallery;
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: store,
+      builder: (_, _) {
+        final item = store.listingById(listing.id);
+        if (item == null) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: const Center(child: Text('Tin này không còn hiển thị.')),
+          );
+        }
+        return _body(context, item);
+      },
+    );
+  }
+
+  Widget _body(BuildContext context, Listing listing) {
     final detail = listing.conditionDetail;
     return Scaffold(
       body: SafeArea(
@@ -24,14 +49,11 @@ class ConditionDetailsScreen extends StatelessWidget {
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
                 ),
-                Text(
-                  'Tình trạng món đồ',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => DemoNotice.show(context),
-                  icon: const Icon(Icons.info_outline_rounded),
+                Expanded(
+                  child: Text(
+                    'Tình trạng món đồ',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
                 ),
               ],
             ),
@@ -122,7 +144,7 @@ class ConditionDetailsScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Tốt · ${detail.score}/5',
+                          '${listing.conditionLabel} · ${detail.score}/5',
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
@@ -130,8 +152,8 @@ class ConditionDetailsScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Hoạt động ổn định, có dấu hiệu sử dụng nhẹ',
+                        Text(
+                          listing.description,
                           style: TextStyle(fontSize: 11, color: AppColors.text),
                         ),
                       ],
@@ -155,11 +177,16 @@ class ConditionDetailsScreen extends StatelessWidget {
               showDivider: false,
             ),
             const SizedBox(height: 24),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_outline),
+              title: Text(listing.seller.displayName),
+              subtitle: const Text('Hồ sơ và tin của người bán'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onSeller(context, listing),
+            ),
             InkWell(
-              onTap: () => DemoNotice.show(
-                context,
-                'Ảnh cận cảnh nằm trong thư viện sản phẩm',
-              ),
+              onTap: onGallery,
               borderRadius: BorderRadius.circular(16),
               child: Container(
                 padding: const EdgeInsets.all(14),
@@ -176,7 +203,7 @@ class ConditionDetailsScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Người bán đã cung cấp ảnh cận cảnh',
+                            'Mở thư viện ảnh',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -184,7 +211,7 @@ class ConditionDetailsScreen extends StatelessWidget {
                           ),
                           SizedBox(height: 4),
                           Text(
-                            'Xem các ảnh cuối để kiểm tra khuyết điểm',
+                            'Xem ảnh lớn để kiểm tra tình trạng',
                             style: TextStyle(
                               fontSize: 10,
                               color: AppColors.muted,
