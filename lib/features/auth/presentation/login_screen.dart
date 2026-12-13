@@ -4,8 +4,8 @@ import '../../../core/firebase/firebase_session.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
 import '../../../core/widgets/v2_components.dart';
-import '../../../core/widgets/ui_helpers.dart';
 import '../../shell/main_shell.dart';
+import 'email_account_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,6 +16,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _emailForm = GlobalKey<FormState>();
+  final _email = TextEditingController();
   bool _busy = false;
   String? _error;
 
@@ -26,10 +27,10 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await FirebaseSession().signIn();
+      final uid = await FirebaseSession().signIn();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const MainShell()),
+        MaterialPageRoute<void>(builder: (_) => MainShell(uid: uid)),
         (_) => false,
       );
     } catch (_) {
@@ -42,122 +43,137 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _continueWithEmail() {
-    if (!_emailForm.currentState!.validate()) return;
+    if (_email.text.trim().isNotEmpty && !_emailForm.currentState!.validate()) {
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
-    DemoNotice.show(
-      context,
-      'Đăng nhập bằng email sẽ có ở bản sau. Bạn có thể tiếp tục bằng tài khoản khách.',
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => EmailAccountScreen(
+          action: EmailAction.signIn,
+          email: _email.text.trim(),
+        ),
+      ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.cream,
-    appBar: AppBar(
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: Scaffold(
       backgroundColor: AppColors.cream,
-      title: const Text('RELOOP CAMPUS', style: V2Typography.eyebrow),
-    ),
-    body: SafeArea(
-      top: false,
-      child: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.mint,
-              borderRadius: BorderRadius.circular(28),
-            ),
-            child: const Padding(
-              padding: EdgeInsets.all(18),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('KẾT NỐI SINH VIÊN', style: V2Typography.eyebrow),
-                        SizedBox(height: 12),
-                        Text('Vào tài khoản', style: V2Typography.display),
-                        SizedBox(height: 14),
-                        Text('Kết nối với sinh viên trong trường bạn.'),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: AspectRatio(
-                      aspectRatio: .75,
-                      child: ProductPhoto(
-                        imageUrl: 'assets/v2/campus.webp',
-                        borderRadius: 100,
+      appBar: AppBar(
+        backgroundColor: AppColors.cream,
+        title: const Text('RELOOP CAMPUS', style: V2Typography.eyebrow),
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.mint,
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'KẾT NỐI SINH VIÊN',
+                            style: V2Typography.eyebrow,
+                          ),
+                          SizedBox(height: 12),
+                          Text('Vào tài khoản', style: V2Typography.display),
+                          SizedBox(height: 14),
+                          Text('Kết nối với sinh viên trong trường bạn.'),
+                        ],
                       ),
                     ),
+                    SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: AspectRatio(
+                        aspectRatio: .75,
+                        child: ProductPhoto(
+                          imageUrl: 'assets/v2/campus.webp',
+                          borderRadius: 100,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Form(
+              key: _emailForm,
+              child: TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: _busy ? null : (_) => _continueWithEmail(),
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  hintText: 'tenban@truong.edu.vn',
+                ),
+                validator: EmailAccountScreen.validateEmail,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Dùng email để đăng nhập lại và giữ dữ liệu khi đổi thiết bị.',
+            ),
+            const SizedBox(height: 20),
+            V2Button(
+              label: 'Tiếp tục với email',
+              icon: Icons.arrow_forward_rounded,
+              color: AppColors.forest,
+              foreground: AppColors.cream,
+              onPressed: _busy ? null : _continueWithEmail,
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(child: Divider()),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('hoặc'),
                   ),
+                  Expanded(child: Divider()),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-          Form(
-            key: _emailForm,
-            child: TextFormField(
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: _busy ? null : (_) => _continueWithEmail(),
-              decoration: const InputDecoration(
-                labelText: 'Email trường',
-                hintText: 'tenban@truong.edu.vn',
-              ),
-              validator: (value) =>
-                  RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                      .hasMatch(value?.trim() ?? '')
-                  ? null
-                  : 'Nhập địa chỉ email hợp lệ.',
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Dùng email do trường cấp để kết nối với cộng đồng sinh viên.',
-          ),
-          const SizedBox(height: 20),
-          V2Button(
-            label: 'Tiếp tục với email trường',
-            icon: Icons.arrow_forward_rounded,
-            color: AppColors.forest,
-            foreground: AppColors.cream,
-            onPressed: _busy ? null : _continueWithEmail,
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Row(
-              children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('hoặc'),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-                Expanded(child: Divider()),
-              ],
-            ),
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            V2Button(
+              color: AppColors.lavender,
+              label: _busy ? 'Đang kết nối...' : 'Tiếp tục với tài khoản khách',
+              onPressed: _busy ? null : _login,
             ),
-          V2Button(
-            color: AppColors.lavender,
-            label: _busy ? 'Đang kết nối...' : 'Tiếp tục với tài khoản khách',
-            onPressed: _busy ? null : _login,
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

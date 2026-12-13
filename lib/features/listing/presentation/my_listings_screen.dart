@@ -49,9 +49,18 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
     ),
   );
 
-  void _changeStatus(Listing listing, ListingStatus status) {
+  Future<void> _changeStatus(Listing listing, ListingStatus status) async {
     Navigator.of(context).pop();
-    widget.store.changeListingStatus(listing.id, status);
+    try {
+      if (!await widget.store.changeListingStatus(listing.id, status)) {
+        if (mounted) _message('Chưa đổi được trạng thái. Hãy thử lại.');
+        return;
+      }
+    } catch (_) {
+      if (mounted) _message('Chưa đổi được trạng thái. Hãy thử lại.');
+      return;
+    }
+    if (!mounted) return;
     final message = switch (status) {
       ListingStatus.active => 'Tin đăng đã hiển thị trở lại.',
       ListingStatus.hidden => 'Tin đăng đã được ẩn khỏi Marketplace.',
@@ -89,8 +98,16 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    widget.store.deleteListing(listing.id);
-    _message('Đã xóa tin đăng.');
+    try {
+      final deleted = await widget.store.deleteListing(listing.id);
+      if (mounted) {
+        _message(
+          deleted ? 'Đã xóa tin đăng.' : 'Chưa xóa được tin. Hãy thử lại.',
+        );
+      }
+    } catch (_) {
+      if (mounted) _message('Chưa xóa được tin. Hãy thử lại.');
+    }
   }
 
   void _showActions(Listing listing) {

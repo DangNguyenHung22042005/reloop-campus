@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../auth/presentation/login_screen.dart';
+import '../../auth/presentation/email_account_screen.dart';
 import '../../marketplace/application/marketplace_store.dart';
 import '../../marketplace/presentation/saved_listings_screen.dart';
 import '../../listing/presentation/my_listings_screen.dart';
@@ -27,7 +28,43 @@ class ProfileScreen extends StatelessWidget {
   final MessagingStore messagingStore;
   final ReportStore reportStore;
 
+  Future<void> _retryProfile(BuildContext context) async {
+    try {
+      await AccountStore.instance.retryProfile();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chưa đồng bộ được hồ sơ. Hãy thử lại.'),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _logout(BuildContext context) async {
+    if (AccountStore.instance.isGuest) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Đăng xuất tài khoản khách?'),
+          content: const Text(
+            'Hãy liên kết email trước nếu bạn muốn vào lại tài khoản khách này sau khi đăng xuất.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Ở lại'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Đăng xuất'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
+    }
     await FirebaseSession().signOut();
     if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
@@ -89,8 +126,10 @@ class ProfileScreen extends StatelessWidget {
                               ],
                               if (account.dorm.isNotEmpty) Text(account.dorm),
                               const SizedBox(height: 8),
-                              const V2Pill(
-                                label: 'Tài khoản khách',
+                              V2Pill(
+                                label: account.isGuest
+                                    ? 'Tài khoản khách'
+                                    : 'Tài khoản email',
                                 color: AppColors.mint,
                               ),
                             ],
@@ -102,13 +141,26 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               if (account.hasProfileSyncError)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Chưa đồng bộ được hồ sơ. Mở thông tin cá nhân để thử lại.',
-                  ),
+                TextButton(
+                  onPressed: () => _retryProfile(context),
+                  child: const Text('Chưa đồng bộ hồ sơ · Thử lại'),
                 ),
               const SizedBox(height: 14),
+              if (account.isGuest)
+                _ProfileRow(
+                  icon: Icons.link_rounded,
+                  title: 'Liên kết email',
+                  color: AppColors.cream,
+                  onTap: () => openAccountPage(
+                    context,
+                    const EmailAccountScreen(action: EmailAction.link),
+                  ),
+                ),
+              if (store.syncFailed)
+                TextButton(
+                  onPressed: store.sync,
+                  child: const Text('Thử đồng bộ tin đăng và đồ đã lưu'),
+                ),
               _ImpactPanel(
                 completed: account.appointments
                     .where((appointment) => appointment.status == 'completed')

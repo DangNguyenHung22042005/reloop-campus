@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/photo_uploader.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
 import '../../marketplace/application/marketplace_store.dart';
@@ -34,6 +35,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   final _descriptionController = TextEditingController();
   int _step = 0;
   Listing? _publishedListing;
+  bool _saving = false;
+  String? _draftListingId;
 
   bool get _isEditing => widget.listingToEdit != null;
 
@@ -108,7 +111,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     final remaining = 5 - _draft.imagePaths.length;
     if (remaining <= 0) return;
     final images = await _picker.pickMultiImage(
-      imageQuality: 85,
+      maxWidth: 2160,
+      maxHeight: 2160,
       limit: remaining,
     );
     if (!mounted || images.isEmpty) return;
@@ -119,7 +123,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     Navigator.of(context).pop();
     final image = await _picker.pickImage(
       source: ImageSource.camera,
-      imageQuality: 85,
+      maxWidth: 2160,
+      maxHeight: 2160,
     );
     if (!mounted || image == null) return;
     setState(() => _draft.imagePaths.add(image.path));
@@ -197,7 +202,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       );
     }
     return Listing(
-      id: 'user-${DateTime.now().microsecondsSinceEpoch}',
+      id: _draftListingId ??= 'user-${DateTime.now().microsecondsSinceEpoch}',
       title: _draft.title,
       description: _draft.description,
       imageUrls: List.unmodifiable(_draft.imagePaths),
@@ -215,17 +220,35 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
     final listing = _buildListing();
-    if (_isEditing) {
-      widget.store.updateListing(listing);
-    } else {
-      widget.store.publishListing(listing);
+    try {
+      final saved = _isEditing
+          ? await widget.store.updateListing(listing)
+                ? widget.store.listingById(listing.id)
+                : null
+          : await widget.store.publishListing(listing);
+      if (!mounted) return;
+      if (saved == null) {
+        _message('Chưa lưu được tin. Hãy đợi đồng bộ và thử lại.');
+        return;
+      }
+      setState(() => _publishedListing = saved);
+    } on PhotoUploadException catch (error) {
+      if (mounted) _message(error.message);
+    } catch (_) {
+      if (mounted) {
+        _message('Chưa lưu được tin hoặc ảnh. Kiểm tra kết nối và thử lại.');
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    setState(() => _publishedListing = listing);
   }
 
   void _startAgain() {
+    _draftListingId = null;
     _draft.reset();
     _titleController.clear();
     _priceController.clear();
@@ -245,7 +268,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   @override
   Widget build(BuildContext context) {
     if (_publishedListing != null) {
-      return _PublishedView(
+      return PublishedListingView(
         listing: _publishedListing!,
         store: widget.store,
         isEditing: _isEditing,
@@ -260,7 +283,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         draft: _draft,
         isEditing: _isEditing,
         onBack: _back,
-        onPublish: _save,
+        onPublish: _saving ? null : _save,
       );
     }
     final titles = [
@@ -1270,7 +1293,7 @@ class _PreviewView extends StatelessWidget {
   final CreateListingDraft draft;
   final bool isEditing;
   final VoidCallback onBack;
-  final VoidCallback onPublish;
+  final VoidCallback? onPublish;
 
   String get _price {
     if (draft.mode == ExchangeMode.giveAway) return 'Miễn phí';
@@ -1407,7 +1430,13 @@ class _PreviewView extends StatelessWidget {
           child: FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.green),
             onPressed: onPublish,
-            child: Text(isEditing ? 'Lưu thay đổi' : 'Đăng tin ngay'),
+            child: Text(
+              onPublish == null
+                  ? 'Đang lưu…'
+                  : isEditing
+                  ? 'Lưu thay đổi'
+                  : 'Đăng tin ngay',
+            ),
           ),
         ),
       ],
@@ -1435,8 +1464,9 @@ class _Pill extends StatelessWidget {
   );
 }
 
-class _PublishedView extends StatelessWidget {
-  const _PublishedView({
+class PublishedListingView extends StatelessWidget {
+  const PublishedListingView({
+    super.key,
     required this.listing,
     required this.store,
     required this.isEditing,
@@ -1459,137 +1489,149 @@ class _PublishedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
     bottom: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(22, 28, 22, 18),
-      child: Column(
-        children: [
-          const Spacer(),
-          Container(
-            width: 154,
-            height: 154,
-            decoration: const BoxDecoration(
-              color: AppColors.greenSoft,
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Container(
-                width: 106,
-                height: 106,
-                decoration: const BoxDecoration(
-                  color: AppColors.green,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.check_rounded,
-                  size: 60,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 28),
-          Text(
-            isEditing ? 'Đã cập nhật tin đăng!' : 'Tin đăng đã được xuất bản!',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineLarge,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            isEditing
-                ? '${listing.title} đã được lưu với thông tin mới.'
-                : '${listing.title} đã xuất hiện trong cộng đồng\nĐại học ABC và sẵn sàng nhận đề nghị.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12,
-              height: 1.5,
-              color: AppColors.muted,
-            ),
-          ),
-          const SizedBox(height: 28),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Row(
+    child: CustomScrollView(
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+            child: Column(
               children: [
-                ProductPhoto(
-                  imageUrl: listing.imageUrls.first,
-                  width: 92,
-                  height: 92,
-                  borderRadius: 16,
+                const Spacer(),
+                Container(
+                  width: 116,
+                  height: 116,
+                  decoration: const BoxDecoration(
+                    color: AppColors.greenSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 84,
+                      height: 84,
+                      decoration: const BoxDecoration(
+                        color: AppColors.green,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check_rounded,
+                        size: 48,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 20),
+                Text(
+                  isEditing
+                      ? 'Đã cập nhật tin đăng!'
+                      : 'Tin đăng đã được xuất bản!',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  isEditing
+                      ? '${listing.title} đã được lưu với thông tin mới.'
+                      : '${listing.title} đã xuất hiện trong cộng đồng Đại học ABC và sẵn sàng nhận đề nghị.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.line),
+                  ),
+                  child: Row(
                     children: [
-                      Text(
-                        listing.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
+                      ProductPhoto(
+                        imageUrl: listing.imageUrls.first,
+                        width: 92,
+                        height: 92,
+                        borderRadius: 16,
                       ),
-                      const SizedBox(height: 7),
-                      Text(
-                        listing.formattedPrice,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.green,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _Pill(
-                          label: listing.statusLabel,
-                          color: _statusColor,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              listing.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 7),
+                            Text(
+                              listing.formattedPrice,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.green,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: _Pill(
+                                label: listing.statusLabel,
+                                color: _statusColor,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
+                const Spacer(),
+                const SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.green,
+                  ),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          ItemDetailScreen(listing: listing, store: store),
+                    ),
+                  ),
+                  child: const Text('Xem tin đăng'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: onManage,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    side: const BorderSide(color: AppColors.blue),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  child: Text(
+                    isEditing ? 'Quay lại quản lý' : 'Quản lý tin của tôi',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (!isEditing)
+                  TextButton(
+                    onPressed: onCreateAnother,
+                    child: const Text(
+                      'Tạo thêm một tin khác',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
               ],
             ),
           ),
-          const Spacer(),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.green),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    ItemDetailScreen(listing: listing, store: store),
-              ),
-            ),
-            child: const Text('Xem tin đăng'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton(
-            onPressed: onManage,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              side: const BorderSide(color: AppColors.blue),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-            child: Text(
-              isEditing ? 'Quay lại quản lý' : 'Quản lý tin của tôi',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-          if (!isEditing)
-            TextButton(
-              onPressed: onCreateAnother,
-              child: const Text(
-                'Tạo thêm một tin khác',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

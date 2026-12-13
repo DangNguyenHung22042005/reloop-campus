@@ -1,12 +1,103 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  function owns(uid) {
+    return request.auth != null && request.auth.uid == uid;
+  }
+
+  function publicMatches(profile, data) {
+    return data.displayName == (profile.get('showName', true) ? profile.displayName : 'Thành viên ReLoop')
+      && data.university == (profile.get('showSchool', false) ? profile.university : '')
+      && data.avatarUrl == (profile.get('showAvatar', true) ? profile.avatarUrl : '');
+  }
+
+  match /publicProfiles/{uid} {
+    allow get: if request.auth != null;
+    allow create: if owns(uid)
+      && request.resource.data.keys().hasOnly(['displayName', 'university', 'avatarUrl'])
+      && matchesSharingSettings(uid);
+    allow update: if owns(uid)
+      && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['displayName', 'university', 'avatarUrl'])
+      && matchesSharingSettings(uid);
+
+    function matchesSharingSettings(userId) {
+      let profile = getAfter(/databases/$(database)/documents/users/$(userId)).data;
+      return publicMatches(profile, request.resource.data);
+    }
+  }
+
+  match /users/{uid}/savedListings/{listingId} {
+    allow read, delete: if owns(uid);
+    allow create, update: if owns(uid)
+      && request.resource.data.keys().hasOnly(['savedAt'])
+      && request.resource.data.savedAt == request.time;
+  }
+  match /users/{uid}/ownedListings/{listingId} {
+    allow read, delete: if owns(uid);
+    allow create, update: if owns(uid)
+      && validOwnedListing(uid, request.resource.data);
+  }
+  function validOwnedListing(uid, data) {
+    return data.keys().hasOnly([
+      'ownerId', 'title', 'description', 'imageUrls', 'price', 'category', 'condition',
+      'conditionLabel', 'exchangeModes', 'distanceKm', 'location', 'createdAt',
+      'status', 'conditionDetail'
+    ])
+      && data.ownerId == uid
+      && data.title is string && data.title.size() > 0 && data.title.size() <= 100
+      && data.description is string && data.description.size() <= 1000
+      && data.imageUrls is list && data.imageUrls.size() > 0 && data.imageUrls.size() <= 10
+      && validListingImage(data.imageUrls, 0) && validListingImage(data.imageUrls, 1)
+      && validListingImage(data.imageUrls, 2) && validListingImage(data.imageUrls, 3)
+      && validListingImage(data.imageUrls, 4) && validListingImage(data.imageUrls, 5)
+      && validListingImage(data.imageUrls, 6) && validListingImage(data.imageUrls, 7)
+      && validListingImage(data.imageUrls, 8) && validListingImage(data.imageUrls, 9)
+      && (data.price == null || (data.price is int && data.price >= 0))
+      && data.category is string && data.category.size() <= 100
+      && data.condition in ['newItem', 'likeNew', 'good', 'used']
+      && data.conditionLabel is string && data.conditionLabel.size() <= 100
+      && data.exchangeModes is list && data.exchangeModes.size() > 0
+      && data.exchangeModes.size() <= 4 && data.exchangeModes.hasOnly(['sell', 'giveAway', 'swap', 'borrow'])
+      && data.distanceKm is number && data.createdAt is int
+      && data.location is string && data.location.size() <= 200
+      && data.status in ['active', 'hidden', 'sold']
+      && data.conditionDetail is map
+      && data.conditionDetail.keys().hasOnly(['functionality', 'appearance', 'accessories', 'cleanliness', 'score'])
+      && data.conditionDetail.functionality is string && data.conditionDetail.functionality.size() <= 200
+      && data.conditionDetail.appearance is string && data.conditionDetail.appearance.size() <= 200
+      && data.conditionDetail.accessories is string && data.conditionDetail.accessories.size() <= 200
+      && data.conditionDetail.cleanliness is string && data.conditionDetail.cleanliness.size() <= 200
+      && data.conditionDetail.score is int;
+  }
+  function validListingImage(images, index) {
+    return images.size() <= index || (images[index] is string && images[index].size() <= 2048);
+  }
+  match /users/{uid}/appointments/{appointmentId} {
+    allow read: if owns(uid);
+    allow create, update: if owns(uid)
+      && request.resource.data.keys().hasOnly([
+        'id', 'title', 'price', 'image', 'seller', 'location', 'when', 'payment', 'mode', 'status'
+      ])
+      && request.resource.data.id == appointmentId
+      && request.resource.data.title is string && request.resource.data.title.size() <= 120
+      && request.resource.data.price is string && request.resource.data.price.size() <= 40
+      && request.resource.data.image is string && request.resource.data.image.size() <= 2048
+      && request.resource.data.seller is string && request.resource.data.seller.size() <= 80
+      && request.resource.data.location is string && request.resource.data.location.size() <= 200
+      && request.resource.data.when is string && request.resource.data.when.size() <= 80
+      && request.resource.data.payment is string && request.resource.data.payment.size() <= 120
+      && request.resource.data.mode is string && request.resource.data.mode.size() <= 100
+      && request.resource.data.status in ['scheduled', 'completed', 'cancelled'];
+  }
   match /users/{uid} {
    allow read: if request.auth != null && request.auth.uid == uid;
    allow create: if ownsUser(uid) && validProfile()
+    && sharesPublicProfile(uid)
     && request.resource.data.createdAt == request.time
     && request.resource.data.updatedAt == request.time;
    allow update: if ownsUser(uid) && validProfile()
+    && sharesPublicProfile(uid)
     && validCreatedAtMigration()
     && request.resource.data.updatedAt == request.time;
 
@@ -14,10 +105,17 @@ service cloud.firestore {
     return request.auth != null && request.auth.uid == userId;
    }
 
+   function sharesPublicProfile(userId) {
+    let publicPath = /databases/$(database)/documents/publicProfiles/$(userId);
+    return (!request.resource.data.keys().hasAny(['showName', 'showSchool', 'showAvatar'])
+      && !existsAfter(publicPath))
+      || publicMatches(request.resource.data, getAfter(publicPath).data);
+   }
+
    function validProfile() {
     return request.resource.data.keys().hasOnly([
       'displayName', 'university', 'dorm', 'bio', 'avatarUrl',
-      'createdAt', 'updatedAt'
+      'createdAt', 'updatedAt', 'showName', 'showSchool', 'showAvatar'
     ])
     && request.resource.data.displayName is string
     && request.resource.data.displayName.size() > 0
@@ -29,7 +127,10 @@ service cloud.firestore {
     && request.resource.data.bio is string
     && request.resource.data.bio.size() <= 200
     && request.resource.data.avatarUrl is string
-    && request.resource.data.avatarUrl.size() <= 2048;
+    && request.resource.data.avatarUrl.size() <= 2048
+    && request.resource.data.get('showName', true) is bool
+    && request.resource.data.get('showSchool', false) is bool
+    && request.resource.data.get('showAvatar', true) is bool;
    }
 
    function validCreatedAtMigration() {

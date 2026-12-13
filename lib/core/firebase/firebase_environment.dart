@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../firebase_options.dart';
@@ -26,9 +25,7 @@ class FirebaseEnvironment {
   static Future<void> initialize() async {
     switch (_mode) {
       case 'cloud':
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.android,
-        );
+        await Firebase.initializeApp(options: DefaultFirebaseOptions.android);
       case 'emulator':
         if (!kDebugMode ||
             kIsWeb ||
@@ -56,11 +53,7 @@ class FirebaseEnvironment {
           9099,
           automaticHostMapping: false,
         );
-        await FirebaseStorage.instance.useStorageEmulator(
-          _emulatorHost,
-          9199,
-          automaticHostMapping: false,
-        );
+
       default:
         throw StateError('Unknown FIREBASE_ENV: $_mode');
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/product_photo.dart';
 import '../../marketplace/domain/marketplace_models.dart';
@@ -99,8 +100,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       const InfoCard(
         icon: Icons.handshake_outlined,
         title: 'Hẹn gặp, kiểm tra, trao đổi',
-        text:
-            'Luồng mô phỏng để trải nghiệm. Lịch hẹn chưa được gửi đến người bán và không phát sinh thanh toán.',
+        text: 'Luồng mô phỏng để trải nghiệm. Lịch hẹn chưa được gửi đến người bán và không phát sinh thanh toán.',
       ),
       _ProductSummary(
         title: widget.listing.title,
@@ -247,11 +247,12 @@ class AppointmentReviewScreen extends StatefulWidget {
 
 class _AppointmentReviewScreenState extends State<AppointmentReviewScreen> {
   bool _busy = false;
+  final _appointmentId = DateTime.now().microsecondsSinceEpoch.toString();
   Future<void> _confirm() async {
     if (_busy) return;
     setState(() => _busy = true);
     final a = DemoAppointment(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: _appointmentId,
       title: widget.listing.title,
       price: widget.listing.formattedPrice,
       image: widget.listing.imageUrls.first,
@@ -262,9 +263,8 @@ class _AppointmentReviewScreenState extends State<AppointmentReviewScreen> {
       mode: widget.mode,
     );
     final store = AccountStore.instance;
-    store.appointments.insert(0, a);
     try {
-      await store.save();
+      await store.recordAppointment(a);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
@@ -272,7 +272,6 @@ class _AppointmentReviewScreenState extends State<AppointmentReviewScreen> {
         ),
       );
     } catch (_) {
-      store.appointments.remove(a);
       if (mounted) {
         setState(() => _busy = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -303,8 +302,7 @@ class _AppointmentReviewScreenState extends State<AppointmentReviewScreen> {
       const InfoCard(
         icon: Icons.info_outline,
         title: 'Lịch hẹn mô phỏng',
-        text:
-            'Chỉ lưu trên thiết bị của bạn. Hãy nhắn tin riêng với người bán để thống nhất lịch hẹn thật.',
+        text: 'Lịch hẹn được lưu trong tài khoản của bạn. Hãy nhắn tin với người bán để thống nhất lịch hẹn thật.',
       ),
       FilledButton(
         onPressed: _busy ? null : _confirm,
@@ -395,9 +393,13 @@ class _AppointmentHistoryScreenState extends State<AppointmentHistoryScreen> {
           const InfoCard(
             icon: Icons.receipt_long_outlined,
             title: 'Những cuộc hẹn của bạn',
-            text:
-                'Lịch hẹn mô phỏng được lưu riêng trên thiết bị, chưa đồng bộ Firebase.',
+            text: 'Lịch hẹn mô phỏng được lưu riêng trong tài khoản của bạn.',
           ),
+          if (AccountStore.instance.hasAppointmentSyncError)
+            TextButton(
+              onPressed: AccountStore.instance.syncAppointments,
+              child: const Text('Thử đồng bộ lịch hẹn'),
+            ),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -489,8 +491,20 @@ class AppointmentDetailScreen extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      appointment.status = status;
-      await AccountStore.instance.save();
+      try {
+        await AccountStore.instance.recordAppointment(
+          appointment,
+          status: status,
+        );
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Chưa cập nhật được lịch hẹn. Hãy thử lại.'),
+            ),
+          );
+        }
+      }
     }
   }
 

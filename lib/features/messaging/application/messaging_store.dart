@@ -5,13 +5,13 @@ import '../domain/messaging_models.dart';
 import '../domain/messaging_repository.dart';
 
 class MessagingStore extends ChangeNotifier {
-  MessagingStore(MessagingRepository repository)
+  MessagingStore(MessagingRepository repository, {required this.currentUserId})
     : _conversations = repository.getConversations().toList(),
       _messages = repository.getMessages().map(
         (key, value) => MapEntry(key, value.toList()),
       );
 
-  static const currentUserId = 'seller-linh';
+  final String currentUserId;
 
   final List<Conversation> _conversations;
   final Map<String, List<ChatMessage>> _messages;

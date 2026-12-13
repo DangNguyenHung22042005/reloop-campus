@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -26,7 +27,7 @@ class ProductPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final uri = Uri.tryParse(imageUrl);
     final ImageProvider provider = switch (uri?.scheme) {
-      'http' || 'https' => NetworkImage(imageUrl),
+      'http' || 'https' => CachedNetworkImageProvider(imageUrl),
       _ when imageUrl.startsWith('assets/') => AssetImage(imageUrl),
       _ => FileImage(File(imageUrl)),
     };

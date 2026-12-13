@@ -1,7 +1,6 @@
-import 'dart:io';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
+
+import '../../../core/photo_uploader.dart';
 
 import '../domain/account_profile.dart';
 import '../domain/account_profile_repository.dart';
@@ -9,19 +8,18 @@ import '../domain/account_profile_repository.dart';
 class FirebaseAccountProfileRepository implements AccountProfileRepository {
   FirebaseAccountProfileRepository({
     FirebaseFirestore? firestore,
-    FirebaseStorage? storage,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _storage = storage ?? FirebaseStorage.instance;
+    this.uploader = const PhotoUploader(),
+  }) : _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _firestore;
-  final FirebaseStorage _storage;
+  final PhotoUploader uploader;
 
   @override
   Future<AccountProfile?> load(String uid) async {
     final snapshot = await _firestore
         .collection('users')
         .doc(uid)
-        .get()
+        .get(const GetOptions(source: Source.server))
         .timeout(const Duration(seconds: 20));
     final data = snapshot.data();
     if (!snapshot.exists || data == null) return null;
@@ -31,53 +29,84 @@ class FirebaseAccountProfileRepository implements AccountProfileRepository {
       dorm: _string(data['dorm']),
       bio: _string(data['bio']),
       avatarUrl: _string(data['avatarUrl']),
+      showName: data['showName'] != false,
+      showSchool: data['showSchool'] == true,
+      showAvatar: data['showAvatar'] != false,
     );
   }
 
+  Future<PublicAccountProfile?> loadPublic(String uid) async {
+    final profile = await _firestore
+        .collection('publicProfiles')
+        .doc(uid)
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 12));
+    final data = profile.data();
+    if (data == null) return null;
+    return PublicAccountProfile(
+      displayName: _string(data['displayName'], fallback: 'Thành viên ReLoop'),
+      avatarUrl: _string(data['avatarUrl']),
+      university: _string(data['university']),
+      studentVerified: data['studentVerified'] == true,
+    );
+  }
+
+  Future<bool> ensurePublic(String uid, AccountProfile profile) async {
+    final current = await loadPublic(uid);
+    if (current != null) return current.studentVerified;
+    await _writeProfile(uid, profile, seedOnly: true);
+    return false;
+  }
+
   @override
-  Future<void> save(String uid, AccountProfile profile) async {
+  Future<void> save(String uid, AccountProfile profile) =>
+      _writeProfile(uid, profile);
+
+  Future<void> _writeProfile(
+    String uid,
+    AccountProfile profile, {
+    bool seedOnly = false,
+  }) async {
     final reference = _firestore.collection('users').doc(uid);
-    final existing = await reference.get().timeout(const Duration(seconds: 20));
-    final data = <String, Object>{
-      'displayName': profile.displayName,
-      'university': profile.university,
-      'dorm': profile.dorm,
-      'bio': profile.bio,
-      'avatarUrl': profile.avatarUrl,
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
-    final existingData = existing.data();
-    if (!existing.exists || existingData?['createdAt'] == null) {
-      data['createdAt'] = FieldValue.serverTimestamp();
-    }
-    await reference
-        .set(data, SetOptions(merge: true))
-        .timeout(const Duration(seconds: 20));
+    final publicReference = _firestore.collection('publicProfiles').doc(uid);
+    await _firestore.runTransaction((transaction) async {
+      final existingData = (await transaction.get(reference)).data();
+      if (seedOnly && (await transaction.get(publicReference)).exists) return;
+      final data = <String, Object>{
+        'displayName': profile.displayName,
+        'university': profile.university,
+        'dorm': profile.dorm,
+        'bio': profile.bio,
+        'avatarUrl': profile.avatarUrl,
+        'showName': profile.showName,
+        'showSchool': profile.showSchool,
+        'showAvatar': profile.showAvatar,
+      };
+      if (seedOnly && existingData != null) {
+        for (final key in data.keys.toList()) {
+          final value = existingData[key];
+          if (value != null) data[key] = value;
+        }
+      }
+      transaction.set(reference, {
+        ...data,
+        'createdAt': existingData?['createdAt'] ?? FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      transaction.set(publicReference, {
+        'displayName': data['showName'] == true
+            ? data['displayName']
+            : 'Thành viên ReLoop',
+        'university': data['showSchool'] == true ? data['university'] : '',
+        'avatarUrl': data['showAvatar'] == true ? data['avatarUrl'] : '',
+      }, SetOptions(merge: true));
+    }, timeout: const Duration(seconds: 15));
   }
 
   @override
-  Future<String> uploadAvatar(String uid, String localPath) async {
-    final file = File(localPath);
-    if (!await file.exists()) {
-      throw StateError('Không tìm thấy ảnh đại diện đã chọn.');
-    }
-    final extension = _extension(localPath);
-    final reference = _storage.ref().child(
-      'users/$uid/avatar/avatar-${DateTime.now().millisecondsSinceEpoch}.$extension',
-    );
-    await reference
-        .putFile(file, SettableMetadata(contentType: 'image/$extension'))
-        .timeout(const Duration(seconds: 45));
-    return reference.getDownloadURL().timeout(const Duration(seconds: 20));
-  }
+  Future<String> uploadAvatar(String uid, String localPath) =>
+      uploader.upload(uid, localPath, PhotoKind.avatar);
 
   static String _string(Object? value, {String fallback = ''}) =>
       value is String ? value : fallback;
-
-  static String _extension(String path) {
-    final name = path.toLowerCase();
-    if (name.endsWith('.png')) return 'png';
-    if (name.endsWith('.webp')) return 'webp';
-    return 'jpeg';
-  }
 }

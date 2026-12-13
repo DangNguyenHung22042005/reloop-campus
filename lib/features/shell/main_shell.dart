@@ -1,8 +1,12 @@
-import '../safety/data/firebase_report_repository.dart';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../account/application/account_store.dart';
+import '../account/data/account_documents.dart';
+import '../marketplace/domain/marketplace_models.dart';
+import '../safety/data/firebase_report_repository.dart';
 import '../home/presentation/home_screen.dart';
 import '../listing/presentation/create_listing_screen.dart';
 import '../marketplace/application/marketplace_store.dart';
@@ -15,7 +19,9 @@ import '../safety/application/report_store.dart';
 import '../search/presentation/search_screen.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  const MainShell({super.key, required this.uid});
+
+  final String uid;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -24,11 +30,30 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
 
+  Seller _currentSeller() {
+    final profile = AccountStore.instance.publicProfile;
+    return Seller(
+      id: widget.uid,
+      displayName: profile.displayName,
+      initials: profile.displayName.characters.first,
+      university: profile.university,
+      memberSince: DateTime.now().year,
+      rating: 0,
+      transactionCount: 0,
+      responseRate: 0,
+      verified: profile.studentVerified,
+      avatarUrl: profile.avatarUrl,
+    );
+  }
+
   late final MarketplaceStore _marketplaceStore = MarketplaceStore(
     MockListingRepository(),
+    seller: _currentSeller,
+    documents: AccountDocuments(widget.uid),
   );
   late final MessagingStore _messagingStore = MessagingStore(
-    MockMessagingRepository(),
+    MockMessagingRepository(viewerUid: widget.uid),
+    currentUserId: widget.uid,
   );
   late final ReportStore _reportStore = ReportStore(
     repository: FirebaseReportRepository(),
@@ -61,6 +86,12 @@ class _MainShellState extends State<MainShell> {
       reportStore: _reportStore,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_marketplaceStore.sync());
+  }
 
   @override
   void dispose() {

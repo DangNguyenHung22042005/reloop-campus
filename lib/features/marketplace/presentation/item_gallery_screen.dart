@@ -86,8 +86,11 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
                     AnimatedBuilder(
                       animation: widget.store,
                       builder: (_, _) => IconButton(
-                        onPressed: () =>
-                            widget.store.toggleSaved(widget.listing.id),
+                        onPressed: () => toggleListingSaved(
+                          context,
+                          widget.store,
+                          widget.listing.id,
+                        ),
                         icon: Icon(
                           widget.store.isSaved(widget.listing.id)
                               ? Icons.favorite_rounded

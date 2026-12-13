@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../messaging/application/messaging_store.dart';
 import '../application/account_store.dart';
@@ -14,7 +16,26 @@ class PrivacySettingsScreen extends StatefulWidget {
 
 class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   final s = AccountStore.instance;
+  bool _busy = false;
   Future<void> _toggle(String key, bool value) async {
+    if (_busy) return;
+    if (const {'name', 'school', 'avatar'}.contains(key)) {
+      setState(() => _busy = true);
+      try {
+        await s.setPublicVisibility(key, value);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Chưa cập nhật được quyền hiển thị. Hãy thử lại.'),
+            ),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
     final previous = s.privacy[key];
     setState(() => s.privacy[key] = value);
     try {
@@ -64,9 +85,14 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
           subtitle,
           style: const TextStyle(fontSize: 10, color: AppColors.muted),
         ),
-        value: s.privacy[key] ?? true,
+        value: switch (key) {
+          'name' => s.showName,
+          'school' => s.showSchool,
+          'avatar' => s.showAvatar,
+          _ => s.privacy[key] ?? true,
+        },
         activeTrackColor: AppColors.blue,
-        onChanged: (v) => _toggle(key, v),
+        onChanged: _busy ? null : (v) => _toggle(key, v),
       );
   @override
   Widget build(BuildContext context) => AccountPage(
@@ -86,10 +112,10 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         'Hiển thị tên trường trên hồ sơ',
       ),
       _row(
-        'impact',
-        Icons.eco_outlined,
-        'Hiển thị tác động',
-        'Cho phép xem huy hiệu và số liệu cá nhân',
+        'avatar',
+        Icons.image_outlined,
+        'Hiển thị ảnh đại diện',
+        'Cho phép người khác xem ảnh của bạn trên trang người bán',
       ),
       _group('DỮ LIỆU & HOẠT ĐỘNG'),
       _row(
@@ -273,8 +299,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           const InfoCard(
             icon: Icons.shield_outlined,
             title: 'Bạn kiểm soát cuộc trò chuyện',
-            text:
-                'Danh sách phản ánh các cuộc trò chuyện demo trong phiên hiện tại. Chặn trên bản demo chưa đồng bộ giữa thiết bị.',
+            text: 'Danh sách phản ánh các cuộc trò chuyện demo trong phiên hiện tại. Chặn trên bản demo chưa đồng bộ giữa thiết bị.',
           ),
         ],
       );
@@ -513,8 +538,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
       const InfoCard(
         icon: Icons.chat_bubble_outline,
         title: 'Đội ngũ ReLoop sẵn sàng hỗ trợ',
-        text:
-            'Mô tả vấn đề để chuẩn bị yêu cầu. Bản thử nghiệm chỉ lưu trên thiết bị.',
+        text: 'Mô tả vấn đề để chuẩn bị yêu cầu. Bản thử nghiệm chỉ lưu trên thiết bị.',
       ),
       Form(
         key: form,
@@ -548,8 +572,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
               maxLines: 6,
               maxLength: 1000,
               decoration: const InputDecoration(
-                hintText:
-                    'Mô tả vấn đề bạn đang gặp. Vui lòng không nhập mật khẩu hoặc thông tin nhạy cảm.',
+                hintText: 'Mô tả vấn đề bạn đang gặp. Vui lòng không nhập mật khẩu hoặc thông tin nhạy cảm.',
               ),
               validator: (v) => v == null || v.trim().length < 10
                   ? 'Nhập ít nhất 10 ký tự'
@@ -559,8 +582,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
             const InfoCard(
               icon: Icons.verified_user_outlined,
               title: 'Thông tin được bảo mật',
-              text:
-                  'Không cung cấp OTP hoặc mật khẩu. Bản này chưa hỗ trợ tệp đính kèm.',
+              text: 'Không cung cấp OTP hoặc mật khẩu. Bản này chưa hỗ trợ tệp đính kèm.',
               color: AppColors.green,
             ),
             FilledButton.icon(

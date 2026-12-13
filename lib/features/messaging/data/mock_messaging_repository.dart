@@ -4,6 +4,9 @@ import '../domain/messaging_models.dart';
 import '../domain/messaging_repository.dart';
 
 class MockMessagingRepository implements MessagingRepository {
+  MockMessagingRepository({required this.viewerUid});
+
+  final String viewerUid;
   static const _tuan = Seller(
     id: 'seller-tuan',
     displayName: 'Tuấn Anh',
@@ -86,7 +89,7 @@ class MockMessagingRepository implements MessagingRepository {
       ChatMessage(
         id: 'message-2',
         conversationId: 'conversation-maya-lamp',
-        senderId: 'seller-linh',
+        senderId: viewerUid,
         text: 'Còn bạn nhé! Bạn muốn gặp ở đâu trong trường?',
         sentAt: DateTime(2026, 11, 4, 10, 26),
       ),
@@ -117,7 +120,7 @@ class MockMessagingRepository implements MessagingRepository {
       ChatMessage(
         id: 'message-6',
         conversationId: 'conversation-tuan-books',
-        senderId: 'seller-linh',
+        senderId: viewerUid,
         text: 'Đủ bạn nhé, mình đã kiểm tra lại rồi.',
         sentAt: DateTime(2026, 11, 4, 20, 40),
       ),

@@ -1,4 +1,5 @@
 import '../../account/presentation/account_screens.dart';
+import '../../account/application/account_store.dart';
 import '../../account/presentation/appointment_screens.dart';
 
 import 'package:flutter/material.dart';
@@ -143,6 +144,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final listing = widget.listing;
+    final profile = listing.seller.id == widget.store.currentSeller.id
+        ? AccountStore.instance.publicProfile
+        : null;
+    final sellerName = profile?.displayName ?? listing.seller.displayName;
     final images = listing.imageUrls;
     final tint = listingPhotoTint(listing);
     final canSchedule =
@@ -157,7 +162,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             animation: widget.store,
             builder: (_, _) => IconButton(
               tooltip: 'Lưu món đồ',
-              onPressed: () => widget.store.toggleSaved(listing.id),
+              onPressed: () =>
+                  toggleListingSaved(context, widget.store, listing.id),
               icon: Icon(
                 widget.store.isSaved(listing.id)
                     ? Icons.favorite_rounded
@@ -282,14 +288,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             color: AppColors.lavender,
             child: ListTile(
               leading: V2Avatar(
-                label: listing.seller.displayName,
-                imageUrl: listing.seller.id == 'seller-maya'
-                    ? 'assets/v2/maya.webp'
-                    : '',
+                label: sellerName,
+                imageUrl:
+                    profile?.avatarUrl ??
+                    (listing.seller.id == 'seller-maya'
+                        ? 'assets/v2/maya.webp'
+                        : listing.seller.avatarUrl),
                 size: 46,
               ),
               title: Text(
-                listing.seller.displayName,
+                sellerName,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               subtitle: Text(

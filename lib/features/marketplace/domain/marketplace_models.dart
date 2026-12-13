@@ -15,6 +15,7 @@ class Seller {
     required this.transactionCount,
     required this.responseRate,
     required this.verified,
+    this.avatarUrl = '',
   });
 
   final String id;
@@ -26,6 +27,7 @@ class Seller {
   final int transactionCount;
   final int responseRate;
   final bool verified;
+  final String avatarUrl;
 }
 
 class ListingConditionDetail {
