@@ -476,6 +476,35 @@ async function main() {
   await commit(recovered,ownedListing);
   assert.equal((await feed()).length,1);
   await readDocument(listingPath, other);
+  const home = 'users/'+other.uid+'/discovery/home';
+  const listing = listingPath.split('/').pop();
+  const interest = 'interest/'+listing;
+  function resetDiscovery(enabled){
+    const w=writeDocument(home,{},['since','at']);
+    Object.assign(w.update.fields,{enabled:{booleanValue:enabled},events:{arrayValue:{values:[]}}});
+    return w;
+  }
+  await commit(other,resetDiscovery(true));
+  const history=(await (await readDocument(home,other)).json()).fields;
+  await readDocument(home,recovered,403);
+  await commit(recovered,resetDiscovery(false),403);
+  const view=writeDocument(home,{},['at']);
+  Object.assign(view.update.fields,{since:history.since,enabled:history.enabled,events:{arrayValue:{values:[
+    {mapValue:{fields:{kind:{stringValue:'view'},id:{stringValue:listing}}}}
+  ]}}});
+  const bump=writeDocument(interest,{seller:owner.uid},['at']);
+  bump.update.fields.count={integerValue:'1'};
+  await commit(other,bump,403);
+  await commit(other,[view,bump]);
+  await readDocument(interest,recovered);
+  await commit(other,[view,bump],403);
+  bump.update.fields.count.integerValue='2';
+  await commit(other,[view,bump]);
+  await commit(other,resetDiscovery(false));
+  await commit(other,view,403);
+  await commit(other,resetDiscovery(true));
+  await commit(other,view,403);
+  console.log('PASS Private discovery, atomic public totals, opt-out and stale writes');
   await verifyChat(recovered,other,await createGuest(),listingPath.split('/').pop());
   await verifyDeals(recovered,other,await createGuest(),ownedListing);
   const buyerEmail = 'buyer-'+other.uid.toLowerCase()+'@example.com';

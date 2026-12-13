@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../account/data/account_documents.dart';
+import '../data/discovery_repository.dart';
+import '../domain/discovery.dart';
 import '../data/owned_listings_repository.dart';
 import '../domain/listing_repository.dart';
 import '../domain/listing_search.dart';
@@ -16,6 +18,7 @@ class MarketplaceStore extends ChangeNotifier {
     ListingRepository? repository, {
     required Seller Function() seller,
     AccountDocuments? documents,
+    this.discovery,
     Set<String> initialSavedIds = const {},
   }) : _listings = repository?.getAllListings().toList() ?? <Listing>[],
        _seller = seller,
@@ -24,6 +27,158 @@ class MarketplaceStore extends ChangeNotifier {
            ? null
            : OwnedListingsRepository(seller().id, documents),
        _savedIds = initialSavedIds.toSet();
+
+  final DiscoveryRepository? discovery;
+  Discovery _history = const Discovery();
+  Timestamp? _since;
+  StreamSubscription<HistorySnapshot>? _historyListener;
+  StreamSubscription<Map<String, int>>? _counts;
+  Map<String, int> _popular = {};
+  bool discoveryFailed = false,
+      changingDiscovery = false,
+      popularFailed = false;
+  bool get hasInterests => _history.events.isNotEmpty;
+  bool get historyReady => discovery == null || _since != null;
+  bool get personalized =>
+      historyReady && _history.enabled && !changingDiscovery;
+  DateTime? get since => _since?.toDate();
+
+  void startDiscovery() {
+    final repo = discovery;
+    if (repo == null || _disposed) return;
+    _historyListener?.cancel();
+    _counts?.cancel();
+    _historyListener = repo.watch().listen(
+      (snapshot) {
+        if (_disposed) return;
+        if (_since != snapshot.since) _searchHistory.clear();
+        _since = snapshot.since;
+        _history = snapshot.history;
+        discoveryFailed = false;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        if (_disposed) return;
+        _since = null;
+        _history = const Discovery();
+        _searchHistory.clear();
+        discoveryFailed = true;
+        notifyListeners();
+      },
+    );
+    _counts = repo.popular().listen(
+      (counts) {
+        if (_disposed) return;
+        _popular = counts;
+        popularFailed = false;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        if (_disposed) return;
+        popularFailed = true;
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<bool> resetDiscovery(bool enabled) async {
+    if (changingDiscovery || !historyReady || _disposed) return false;
+    changingDiscovery = true;
+    notifyListeners();
+    try {
+      final repo = discovery;
+      if (repo != null) await repo.reset(enabled, _since!);
+      _history = Discovery(enabled: enabled);
+      _searchHistory.clear();
+      discoveryFailed = false;
+      return true;
+    } catch (_) {
+      discoveryFailed = true;
+      return false;
+    } finally {
+      changingDiscovery = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> _record(Activity event, {String? seller}) async {
+    if (_disposed || !personalized) return;
+    final repo = discovery;
+    if (repo == null) {
+      _history = _history.record(event);
+      notifyListeners();
+      return;
+    }
+    try {
+      await repo.record(event, _since!, seller: seller);
+    } catch (_) {
+      if (!_disposed) {
+        discoveryFailed = true;
+        notifyListeners();
+      }
+    }
+  }
+
+  void recordView(Listing item) {
+    if (!_eligible(item)) return;
+    unawaited(
+      _record(
+        Activity(Signal.view, item.id, item.category, '', DateTime.now()),
+        seller: item.seller.id,
+      ),
+    );
+  }
+
+  void recordDeal({
+    required String id,
+    required String listing,
+    required String title,
+    required DateTime at,
+    required bool complete,
+  }) {
+    if (!personalized ||
+        since != null && at.isBefore(since!) ||
+        DateTime.now().difference(at).inDays >= 90) {
+      return;
+    }
+    final kind = complete ? Signal.complete : Signal.offer;
+    if (_history.events.any((e) => e.kind == kind && e.id == id)) return;
+    final category =
+        listingById(listing)?.category ??
+        _history.events
+            .where(
+              (e) =>
+                  (e.id == listing || e.kind == Signal.offer && e.id == id) &&
+                  e.category.isNotEmpty,
+            )
+            .firstOrNull
+            ?.category ??
+        '';
+    unawaited(
+      _record(Activity(kind, id, category, normalizeSearch(title), at)),
+    );
+  }
+
+  bool _eligible(Listing item) =>
+      item.published &&
+      item.status == ListingStatus.active &&
+      item.hold == null;
+  List<Listing> get candidates => listings;
+  List<Listing> get forYou => (personalized ? _history : const Discovery())
+      .rank(candidates, DateTime.now());
+  List<Listing> get recent => personalized ? _history.recent(candidates) : [];
+  List<Listing> get freeItems =>
+      candidates
+          .where((i) => i.exchangeModes.contains(ExchangeMode.giveAway))
+          .toList()
+        ..sort(Discovery.newest);
+  List<Listing> get popular =>
+      candidates.where((i) => _popular.containsKey(i.id)).toList()
+        ..sort((a, b) {
+          final diff = _popular[b.id]!.compareTo(_popular[a.id]!);
+          return diff != 0 ? diff : Discovery.newest(a, b);
+        });
+  List<Listing> similar(Listing item) => Discovery.similar(item, candidates);
 
   final List<Listing> _listings;
   final Set<String> _savedIds;
@@ -159,12 +314,8 @@ class MarketplaceStore extends ChangeNotifier {
   bool _goodCondition = false;
   ListingSort _sort = ListingSort.newest;
 
-  List<Listing> get listings => _listings
-      .where(
-        (listing) =>
-            listing.published && listing.status == ListingStatus.active,
-      )
-      .toList(growable: false);
+  List<Listing> get listings =>
+      _listings.where(_eligible).toList(growable: false);
   List<Listing> get featuredListings => listings
       .where(
         (listing) => listing.featured && listing.status == ListingStatus.active,
@@ -243,6 +394,8 @@ class MarketplaceStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _historyListener?.cancel();
+    _counts?.cancel();
     _mine?.cancel();
     _feed?.cancel();
     super.dispose();
@@ -254,7 +407,7 @@ class MarketplaceStore extends ChangeNotifier {
         .where((s) => s.isNotEmpty)
         .toList();
     final result = _listings.where((listing) {
-      if (!listing.published || listing.status != ListingStatus.active) {
+      if (!_eligible(listing)) {
         return false;
       }
       if (_mode != null && !listing.exchangeModes.contains(_mode)) return false;
@@ -362,6 +515,12 @@ class MarketplaceStore extends ChangeNotifier {
         }
         confirmed = desired;
       }
+      final item = listingById(id);
+      if (confirmed && item != null && _eligible(item)) {
+        unawaited(
+          _record(Activity(Signal.save, id, item.category, '', DateTime.now())),
+        );
+      }
       done.complete(true);
     } catch (_) {
       _pendingSavedIds.remove(id);
@@ -376,7 +535,17 @@ class MarketplaceStore extends ChangeNotifier {
     if (value.trim().isNotEmpty) requireCatalog();
     _searchCount = pageSize;
     _query = value;
-    if (addToHistory && value.trim().isNotEmpty) {
+    if (personalized && addToHistory && value.trim().isNotEmpty) {
+      final term = normalizeSearch(String.fromCharCodes(value.runes.take(120)));
+      if (term.isNotEmpty) {
+        final matches = filteredListings.map((i) => i.category).toSet();
+        final category = matches.length == 1 ? matches.first : '';
+        unawaited(
+          _record(
+            Activity(Signal.search, term, category, term, DateTime.now()),
+          ),
+        );
+      }
       _searchHistory.remove(value.trim());
       _searchHistory.insert(0, value.trim());
       if (_searchHistory.length > 5) _searchHistory.removeLast();

@@ -14,8 +14,10 @@ class ListingGridCard extends StatelessWidget {
     required this.listing,
     required this.onTap,
     this.store,
+    this.coverTag,
   });
 
+  final String? coverTag;
   final Listing listing;
   final VoidCallback onTap;
   final MarketplaceStore? store;
@@ -47,7 +49,7 @@ class ListingGridCard extends StatelessWidget {
                 AspectRatio(
                   aspectRatio: marketplace == null ? 2.05 : 1.75,
                   child: Hero(
-                    tag: 'listing-${listing.id}',
+                    tag: coverTag ?? 'listing-${listing.id}',
                     child: ProductPhoto(
                       imageUrl: listing.thumbnail,
                       borderRadius: 0,

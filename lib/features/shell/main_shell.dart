@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../account/application/account_store.dart';
 import '../account/data/account_documents.dart';
+import '../marketplace/data/discovery_repository.dart';
 import '../marketplace/domain/marketplace_models.dart';
 import '../safety/data/firebase_report_repository.dart';
 import '../home/presentation/home_screen.dart';
@@ -35,8 +36,34 @@ class _MainShellState extends State<MainShell> {
   StreamSubscription<List<Deal>>? _updates;
   final _versions = <String, int>{};
   bool _started = false;
+  List<Deal> _latestDeals = const [];
+  final _recorded = <String, int>{};
+  void _scoreDeals() {
+    if (!_marketplaceStore.personalized) return;
+    for (final d in _latestDeals) {
+      if (_recorded[d.id] == d.rev) continue;
+      _recorded[d.id] = d.rev;
+      if (d.buyer != widget.uid ||
+          !(d.state.success || d.state == DealState.offered)) {
+        continue;
+      }
+      final at = d.date('at');
+      if (at != null) {
+        _marketplaceStore.recordDeal(
+          id: d.id,
+          listing: d.data['listing'],
+          title: d.title,
+          at: at,
+          complete: d.state.success,
+        );
+      }
+    }
+  }
+
   void _changed(List<Deal> rows) {
     if (!mounted) return;
+    _latestDeals = rows;
+    _scoreDeals();
     final account = AccountStore.instance;
     Deal? latest;
     for (final d in rows) {
@@ -91,6 +118,7 @@ class _MainShellState extends State<MainShell> {
     null,
     seller: _currentSeller,
     documents: AccountDocuments(widget.uid),
+    discovery: DiscoveryRepository(widget.uid),
   );
   late final MessagingStore _messagingStore = CloudMessagingStore(widget.uid);
   late final ReportStore _reportStore = ReportStore(
@@ -129,6 +157,10 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    _marketplaceStore
+      ..addListener(_scoreDeals)
+      ..startDiscovery()
+      ..requireCatalog();
     _updates = deals.inbox().listen(
       _changed,
       onError: (Object error) => debugPrint("Deal updates: $error"),

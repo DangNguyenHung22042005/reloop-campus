@@ -22,6 +22,7 @@ import 'condition_details_screen.dart';
 import 'item_gallery_screen.dart';
 import 'seller_profile_screen.dart';
 import 'widgets/listing_cards.dart';
+import 'widgets/listing_shelf.dart';
 
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({
@@ -50,7 +51,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.store.requireCatalog();
+      if (!mounted) return;
+      widget.store.requireCatalog();
+      final item = _live;
+      if (item != null) widget.store.recordView(item);
     });
   }
 
@@ -422,6 +426,22 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 title: Text(
                   'Điểm hẹn: ${listing.location}',
                   style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            ListingShelf(
+              title: 'Món tương tự',
+              items: widget.store.similar(listing).take(10).toList(),
+              store: widget.store,
+              empty: 'Chưa có món cùng loại đang được đăng.',
+              onOpen: (item, tag) => openAccountPage(
+                context,
+                ItemDetailScreen(
+                  listing: item,
+                  coverTag: tag,
+                  store: widget.store,
+                  messagingStore: widget.messagingStore,
+                  reportStore: widget.reportStore,
                 ),
               ),
             ),
