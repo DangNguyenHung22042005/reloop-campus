@@ -1,3 +1,6 @@
+import '../../safety/domain/report_models.dart';
+import '../../safety/presentation/report_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -31,6 +34,7 @@ class SellerProfileScreen extends StatelessWidget {
     if (!seller.id.startsWith('seller-')) {
       return _PublicSellerScreen(
         uid: seller.id,
+        reportStore: reportStore,
         store: store,
         listings: () => _publicListings(context),
       );
@@ -266,10 +270,12 @@ class _PublicSellerScreen extends StatefulWidget {
   const _PublicSellerScreen({
     required this.uid,
     required this.listings,
+    required this.reportStore,
     required this.store,
   });
 
   final String uid;
+  final ReportStore? reportStore;
   final List<Widget> Function() listings;
   final MarketplaceStore store;
 
@@ -294,7 +300,28 @@ class _PublicSellerScreenState extends State<_PublicSellerScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.lavenderPaper,
-    appBar: AppBar(title: const Text('Hồ sơ người bán')),
+    appBar: AppBar(
+      title: const Text('Hồ sơ người bán'),
+      actions: [
+        if (widget.reportStore != null &&
+            widget.store.currentSeller.id != widget.uid)
+          IconButton(
+            tooltip: 'Báo cáo người bán',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ReportScreen(
+                  store: widget.reportStore!,
+                  targetType: ReportTargetType.user,
+                  targetId: widget.uid,
+                  targetLabel: 'Người bán',
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
     body: FutureBuilder<PublicAccountProfile?>(
       future: _profile,
       builder: (context, snapshot) {

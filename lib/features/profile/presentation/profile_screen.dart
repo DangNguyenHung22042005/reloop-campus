@@ -1,3 +1,5 @@
+import '../../safety/presentation/moderation_screen.dart';
+import '../../messaging/application/cloud_messaging_store.dart';
 import '../../account/presentation/settings_screens.dart';
 import '../../account/application/account_store.dart';
 import '../../account/presentation/account_screens.dart';
@@ -156,6 +158,8 @@ class ProfileScreen extends StatelessWidget {
                     const EmailAccountScreen(action: EmailAction.link),
                   ),
                 ),
+              if (messagingStore is CloudMessagingStore)
+                ModeratorEntry(uid: messagingStore.currentUserId),
               if (store.syncFailed)
                 TextButton(
                   onPressed: store.sync,

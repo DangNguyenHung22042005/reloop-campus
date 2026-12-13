@@ -289,7 +289,15 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                         ],
                       ),
                     );
-                    if (ok == true) widget.store.toggleBlocked(c.id);
+                    if (ok == true &&
+                        !await widget.store.block(c.id) &&
+                        context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Không thể bỏ chặn. Thử lại nhé.'),
+                        ),
+                      );
+                    }
                   },
                   child: const Text('Bỏ chặn'),
                 ),
@@ -299,7 +307,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
           const InfoCard(
             icon: Icons.shield_outlined,
             title: 'Bạn kiểm soát cuộc trò chuyện',
-            text: 'Danh sách phản ánh các cuộc trò chuyện demo trong phiên hiện tại. Chặn trên bản demo chưa đồng bộ giữa thiết bị.',
+            text: 'Chặn áp dụng cho mọi cuộc trò chuyện giữa hai tài khoản. Lịch sử cũ vẫn được giữ lại.',
           ),
         ],
       );
@@ -330,7 +338,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     (
       'Cuộc hẹn và giao nhận',
       'Tôi có thể hủy cuộc hẹn không?',
-      'Mở Lịch sử giao dịch → chọn lịch hẹn → Hủy lịch hẹn. Người bán chưa nhận thông báo từ lịch hẹn demo.',
+      'Mở Lịch sử giao dịch → chọn lịch hẹn → Hủy lịch hẹn. Người bán nhận cập nhật với lịch được tạo từ V2.5.',
     ),
     (
       'An toàn và xác minh',

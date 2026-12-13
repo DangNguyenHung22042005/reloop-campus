@@ -10,7 +10,7 @@ class FirebaseReportRepository implements ReportRepository {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) throw StateError('Bạn cần đăng nhập trước khi báo cáo.');
     if (report.attachmentPaths.isNotEmpty) {
-      throw StateError('Bản demo hiện chỉ hỗ trợ báo cáo văn bản.');
+      throw StateError('Ứng dụng hiện chỉ hỗ trợ báo cáo văn bản.');
     }
     await FirebaseFirestore.instance
         .collection('reports')

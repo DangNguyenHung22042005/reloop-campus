@@ -108,8 +108,9 @@ service cloud.firestore {
     allow read: if owns(uid);
     allow create, update: if owns(uid)
       && request.resource.data.keys().hasOnly([
-        'id', 'title', 'price', 'image', 'seller', 'location', 'when', 'payment', 'mode', 'status'
+        'id', 'title', 'price', 'image', 'seller', 'location', 'when', 'payment', 'mode', 'status', 'listing', 'sellerUid'
       ])
+      && request.resource.data.get('listing','') is string && request.resource.data.get('sellerUid','') is string
       && request.resource.data.id == appointmentId
       && request.resource.data.title is string && request.resource.data.title.size() <= 120
       && request.resource.data.price is string && request.resource.data.price.size() <= 40
@@ -171,13 +172,104 @@ service cloud.firestore {
       : request.resource.data.createdAt == previousCreatedAt;
    }
   }
+  function member(room) {
+    return request.auth != null && request.auth.uid in room.members;
+  }
+  function unblocked(buyer, seller) {
+    return !exists(/databases/$(database)/documents/users/$(buyer)/blocks/$(seller))
+      && !exists(/databases/$(database)/documents/users/$(seller)/blocks/$(buyer));
+  }
+  function published(seller, listing) {
+    return get(/databases/$(database)/documents/users/$(seller)/ownedListings/$(listing)).data.published == true;
+  }
+  match /users/{uid}/blocks/{peer} {
+    allow read, delete: if owns(uid);
+    allow create, update: if owns(uid) && peer != uid
+      && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+  }
+  match /users/{uid}/chatPrefs/{room} {
+    allow read: if owns(uid);
+    allow create, update: if owns(uid)
+      && request.resource.data.keys().hasOnly(['muted','seen','hidden'])
+      && request.resource.data.get('muted',false) is bool
+      && request.resource.data.get('seen',0) is int
+      && request.resource.data.get('hidden',0) is int;
+  }
+  match /chats/{id} {
+    function validSend(d, buyerCount, sellerCount) {
+      let path = /databases/$(database)/documents/chats/$(id)/messages/$(d.messageId);
+      let msg = getAfter(path).data;
+      return member(d) && d.keys().hasOnly(['members','listing','messageId','text','sender','at','buyerCount','sellerCount'])
+        && d.sender == request.auth.uid && d.at == request.time
+        && d.messageId.matches('[a-zA-Z0-9]{20}')
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 1500
+        && d.buyerCount is int && d.sellerCount is int
+        && d.buyerCount == buyerCount + (d.sender == d.members[0] ? 1 : 0)
+        && d.sellerCount == sellerCount + (d.sender == d.members[1] ? 1 : 0)
+        && !exists(path) && msg.text == d.text && msg.sender == d.sender && msg.at == request.time
+        && unblocked(d.members[0],d.members[1]);
+    }
+    function newRoom(d) {
+      return d.members is list && d.members.size() == 2 && owns(d.members[0])
+        && d.members[0] != d.members[1] && d.members[1].matches('[a-zA-Z0-9-]{1,128}')
+        && d.listing.matches('user-[a-f0-9]{32}')
+        && id == d.listing + '_' + d.members[0] + '_' + d.members[1]
+        && published(d.members[1],d.listing) && validSend(d,0,0);
+    }
+    allow read: if member(resource.data);
+    allow create: if newRoom(request.resource.data);
+    allow update: if member(resource.data) && request.resource.data.members == resource.data.members
+      && request.resource.data.listing == resource.data.listing
+      && validSend(request.resource.data,resource.data.buyerCount,resource.data.sellerCount);
+    match /messages/{mid} {
+      function parentAfter() {
+        return getAfter(/databases/$(database)/documents/chats/$(id)).data;
+      }
+      allow read: if member(get(/databases/$(database)/documents/chats/$(id)).data);
+      allow create: if member(parentAfter()) && parentAfter().messageId == mid
+        && request.resource.data.keys().hasOnly(['sender','text','at'])
+        && request.resource.data.sender == request.auth.uid
+        && request.resource.data.at == request.time && parentAfter().at == request.time;
+    }
+  }
+  match /users/{seller}/meetingAlerts/{key} {
+    function validAlert(d) {
+      let appt = getAfter(/databases/$(database)/documents/users/$(d.buyer)/appointments/$(d.appointment)).data;
+      return owns(d.buyer) && d.buyer != seller && key == d.buyer + '_' + d.appointment
+        && d.keys().hasOnly(['buyer','appointment','listing','when','location','status','at'])
+        && d.at == request.time && d.appointment.matches('[0-9]{1,32}')
+        && d.listing.matches('user-[a-f0-9]{32}')
+        && appt.sellerUid == seller && appt.listing == d.listing
+        && appt.status == d.status && appt.when == d.when && appt.location == d.location
+        && unblocked(d.buyer,seller);
+    }
+    allow read: if owns(seller);
+    allow create: if validAlert(request.resource.data) && published(seller,request.resource.data.listing);
+    allow update: if validAlert(request.resource.data)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','at'])
+      && resource.data.status == 'scheduled' && request.resource.data.status != 'scheduled';
+  }
+  match /moderators/{uid} {
+    allow get: if owns(uid);
+  }
+  function moderator() {
+    return request.auth != null && exists(/databases/$(database)/documents/moderators/$(request.auth.uid));
+  }
   match /reports/{id} {
-   allow read: if request.auth != null && resource.data.reporterId == request.auth.uid;
+   allow read: if moderator() || (request.auth != null && resource.data.reporterId == request.auth.uid);
+   allow update: if moderator()
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt','reviewedBy'])
+    && request.resource.data.reviewedAt == request.time && request.resource.data.reviewedBy == request.auth.uid
+    && resource.data.status in ['pending','reviewing']
+    && request.resource.data.status in ['reviewing','resolved','dismissed'];
    allow create: if request.auth != null
     && request.resource.data.keys().hasOnly(['reporterId','targetType','targetId','reason','details','status','createdAt'])
     && request.resource.data.reporterId == request.auth.uid
     && request.resource.data.targetType in ['listing','user','conversation']
-    && request.resource.data.targetId is string
+    && request.resource.data.targetId is string && request.resource.data.targetId.size() > 0
+    && request.resource.data.targetId.size() <= 350
+    && (request.resource.data.targetType != 'conversation' ||
+        member(get(/databases/$(database)/documents/chats/$(request.resource.data.targetId)).data))
     && request.resource.data.reason in ['misleading','prohibited','scam','harassment','duplicate','missedMeeting','unsafeBehavior','other']
     && request.resource.data.details is string && request.resource.data.details.size() <= 500
     && request.resource.data.status == 'pending'

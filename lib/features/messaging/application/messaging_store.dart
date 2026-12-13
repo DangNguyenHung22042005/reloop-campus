@@ -4,6 +4,10 @@ import '../../marketplace/domain/marketplace_models.dart';
 import '../domain/messaging_models.dart';
 import '../domain/messaging_repository.dart';
 
+enum NoticeKind { message, meeting, completed }
+
+typedef InAppNotice = ({NoticeKind kind, String text});
+
 class MessagingStore extends ChangeNotifier {
   MessagingStore(MessagingRepository repository, {required this.currentUserId})
     : _conversations = repository.getConversations().toList(),
@@ -11,7 +15,47 @@ class MessagingStore extends ChangeNotifier {
         (key, value) => MapEntry(key, value.toList()),
       );
 
+  MessagingStore.empty(this.currentUserId)
+    : _conversations = [],
+      _messages = {};
+
   final String currentUserId;
+  String? error;
+  bool publishedRoom(String id) => true;
+  final notices = ValueNotifier<InAppNotice?>(null);
+  @override
+  void dispose() {
+    notices.dispose();
+    super.dispose();
+  }
+
+  List<Conversation> get alerts =>
+      _conversations
+          .where(
+            (c) =>
+                visible(c) && !c.isMuted && !c.isBlocked && c.unreadCount > 0,
+          )
+          .toList()
+        ..sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
+  bool more(String id) => false;
+  void watch(String id) {}
+  void leave(String id) {}
+  void older(String id) {}
+  void retry(ChatMessage message) {}
+  void reconnect() {}
+  Future<bool> hide(String id) async => deleteConversation(id);
+  Future<bool> block(String id) async {
+    toggleBlocked(id);
+    return true;
+  }
+
+  Future<bool> mute(String id) async {
+    toggleMuted(id);
+    return true;
+  }
+
+  bool visible(Conversation c) => true;
+  List<Conversation> get rooms => _conversations;
 
   final List<Conversation> _conversations;
   final Map<String, List<ChatMessage>> _messages;
@@ -24,10 +68,9 @@ class MessagingStore extends ChangeNotifier {
 
   String get query => _query;
   ConversationFilter get filter => _filter;
-  int get totalUnread => _conversations.fold(
-    0,
-    (total, conversation) => total + conversation.unreadCount,
-  );
+  int get totalUnread => _conversations
+      .where(visible)
+      .fold(0, (total, conversation) => total + conversation.unreadCount);
 
   List<Conversation> get conversations {
     final normalized = _query.trim().toLowerCase();
@@ -41,9 +84,9 @@ class MessagingStore extends ChangeNotifier {
       final matchesFilter = switch (_filter) {
         ConversationFilter.all => true,
         ConversationFilter.unread => conversation.unreadCount > 0,
-        ConversationFilter.active => conversation.isActive,
+        ConversationFilter.active => !conversation.isBlocked,
       };
-      return matchesQuery && matchesFilter;
+      return visible(conversation) && matchesQuery && matchesFilter;
     }).toList();
     result.sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
     return result;

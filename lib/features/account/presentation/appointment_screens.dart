@@ -100,7 +100,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       const InfoCard(
         icon: Icons.handshake_outlined,
         title: 'Hẹn gặp, kiểm tra, trao đổi',
-        text: 'Luồng mô phỏng để trải nghiệm. Lịch hẹn chưa được gửi đến người bán và không phát sinh thanh toán.',
+        text: 'Người bán sẽ nhận thông báo về giờ và địa điểm bạn chọn. Không phát sinh thanh toán.',
       ),
       _ProductSummary(
         title: widget.listing.title,
@@ -253,6 +253,8 @@ class _AppointmentReviewScreenState extends State<AppointmentReviewScreen> {
     setState(() => _busy = true);
     final a = DemoAppointment(
       id: _appointmentId,
+      sellerUid: widget.listing.seller.id,
+      listing: widget.listing.id,
       title: widget.listing.title,
       price: widget.listing.formattedPrice,
       image: widget.listing.imageUrls.first,
@@ -301,12 +303,12 @@ class _AppointmentReviewScreenState extends State<AppointmentReviewScreen> {
       const SizedBox(height: 20),
       const InfoCard(
         icon: Icons.info_outline,
-        title: 'Lịch hẹn mô phỏng',
+        title: 'Đề xuất lịch hẹn',
         text: 'Lịch hẹn được lưu trong tài khoản của bạn. Hãy nhắn tin với người bán để thống nhất lịch hẹn thật.',
       ),
       FilledButton(
         onPressed: _busy ? null : _confirm,
-        child: Text(_busy ? 'Đang lưu...' : 'Xác nhận lưu lịch hẹn demo'),
+        child: Text(_busy ? 'Đang lưu...' : 'Xác nhận lưu lịch hẹn'),
       ),
     ],
   );
@@ -350,7 +352,7 @@ class AppointmentSuccessScreen extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       const Text(
-        'Lịch hẹn demo đã được lưu trên thiết bị. Chưa có yêu cầu nào gửi tới người bán.',
+        'Đã lưu lịch hẹn. Hãy nhắn người bán để xác nhận trước khi đến.',
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 30),
@@ -393,7 +395,7 @@ class _AppointmentHistoryScreenState extends State<AppointmentHistoryScreen> {
           const InfoCard(
             icon: Icons.receipt_long_outlined,
             title: 'Những cuộc hẹn của bạn',
-            text: 'Lịch hẹn mô phỏng được lưu riêng trong tài khoản của bạn.',
+            text: 'Xem thời gian, địa điểm và trạng thái các lịch bạn đã đặt.',
           ),
           if (AccountStore.instance.hasAppointmentSyncError)
             TextButton(
@@ -471,12 +473,12 @@ class AppointmentDetailScreen extends StatelessWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(
-          status == 'completed'
-              ? 'Hoàn tất giao dịch demo?'
-              : 'Hủy lịch hẹn demo?',
+          status == 'completed' ? 'Hoàn tất giao dịch?' : 'Hủy lịch hẹn?',
         ),
-        content: const Text(
-          'Thao tác này chỉ cập nhật lịch hẹn trên thiết bị, không thay đổi tin đăng hay gửi thông báo cho người bán.',
+        content: Text(
+          appointment.sellerUid.isEmpty
+              ? 'Lịch cũ chỉ cập nhật trong tài khoản của bạn.'
+              : 'Người bán sẽ nhận thay đổi trạng thái lịch hẹn. Tin đăng vẫn giữ nguyên.',
         ),
         actions: [
           TextButton(
@@ -519,7 +521,7 @@ class AppointmentDetailScreen extends StatelessWidget {
               ? Icons.check_circle_outline
               : Icons.event_available_outlined,
           title: appointment.statusLabel,
-          text: 'Giao dịch mô phỏng · #${appointment.id}',
+          text: 'Lịch hẹn · #${appointment.id}',
           color: appointment.status == 'cancelled'
               ? AppColors.muted
               : AppColors.green,
@@ -537,7 +539,7 @@ class AppointmentDetailScreen extends StatelessWidget {
         if (appointment.status == 'scheduled') ...[
           FilledButton(
             onPressed: () => _change(context, 'completed'),
-            child: const Text('Đánh dấu hoàn tất demo'),
+            child: const Text('Đánh dấu hoàn tất'),
           ),
           const SizedBox(height: 12),
           OutlinedButton(

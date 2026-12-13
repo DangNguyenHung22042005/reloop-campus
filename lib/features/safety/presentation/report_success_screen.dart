@@ -31,7 +31,7 @@ class ReportSuccessScreen extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Cảm ơn bạn đã giúp cộng đồng ReLoop an toàn hơn. Đội ngũ sẽ xem xét trong vòng 24 giờ.',
+              'Cảm ơn bạn đã giúp cộng đồng ReLoop an toàn hơn. Báo cáo đã được đưa vào danh sách chờ xem xét.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted, height: 1.5),
             ),

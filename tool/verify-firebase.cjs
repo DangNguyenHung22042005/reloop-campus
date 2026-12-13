@@ -99,6 +99,87 @@ function uploadAvatar(user, path, contentType = 'image/png', status = 200) {
   );
 }
 
+async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
+  const members=[buyer.uid,seller.uid],id=[listing,...members].join('_'),room='chats/'+id;
+  const prefs='users/'+seller.uid+'/chatPrefs/'+id,block='users/'+seller.uid+'/blocks/'+buyer.uid;
+  const assertRead=async(path,user,expected)=> (await readDocument(path,user,expected)).json();
+  function send(who,n,expected=200){
+    const messageId='m'+String(n).padStart(19,'0'),msg=room+'/messages/'+messageId;
+    const data={sender:who.uid,text:'ReLoop V2.5 test '+n};
+    const header=writeDocument(room,{listing,messageId,...data},['at']);
+    header.update.fields.members={arrayValue:{values:members.map(stringValue=>({stringValue}))}};
+    for(const [i,fieldPath] of ['buyerCount','sellerCount'].entries()){
+      header.updateTransforms.push({fieldPath,increment:{integerValue:members[i]===who.uid?'1':'0'}});
+    }
+    header.updateMask={fieldPaths:Object.keys(header.update.fields)};
+    track(room);track(msg);
+    return commit(who,[header,writeDocument(msg,data,['at'])],expected);
+  }
+  await send(buyer,1);
+  await send(seller,2);
+  const first=room+'/messages/m'+String(1).padStart(19,'0');
+  await readDocument(first,seller);
+  await readDocument(first,outsider,403);
+  await readDocument(room,outsider,403);
+  await send(outsider,3,403);
+  await send(buyer,1,403);
+  const inbox=await request(firestore+':runQuery',postJson({structuredQuery:{
+    from:[{collectionId:'chats'}],where:{fieldFilter:{field:{fieldPath:'members'},op:'ARRAY_CONTAINS',value:{stringValue:seller.uid}}}
+  }},seller.firestore));
+  assert.ok((await inbox.json()).some(r=>r.document?.name===documents+'/'+room));
+  const pref=writeDocument(prefs,{},[]);
+  pref.update.fields={muted:{booleanValue:true},hidden:{integerValue:'2'},seen:{integerValue:'1'}};
+  track(prefs);await commit(seller,pref);
+  await readDocument(prefs,buyer,403);
+  await readDocument(first,buyer);
+  await commit(buyer,pref,403);
+  track(block);await commit(seller,writeDocument(block,{},['at']));
+  await send(buyer,3,403);await send(seller,4,403);
+  await commit(buyer,{delete:documents+'/'+block},403);
+  await commit(seller,{delete:documents+'/'+block});
+  await send(buyer,3);
+  const head=(await assertRead(room,seller,200)).fields;
+  assert.equal(head.buyerCount.integerValue,'2');assert.equal(head.sellerCount.integerValue,'1');
+  const history=await request(firestore+'/'+room+':runQuery',postJson({structuredQuery:{
+    from:[{collectionId:'messages'}],orderBy:[{field:{fieldPath:'at'},direction:'DESCENDING'}],limit:2
+  }},buyer.firestore));
+  const page=(await history.json()).filter(r=>r.document);
+  assert.equal(page.length,2);
+  assert.equal(page[0].document.fields.text.stringValue,'ReLoop V2.5 test 3');
+  console.log('PASS chat A/B, inbox, page order, counters, duplicate rejection, private hide/mute, block/unblock, deny C');
+  const appt='users/'+buyer.uid+'/appointments/123',alert='users/'+seller.uid+'/meetingAlerts/'+buyer.uid+'_123';
+  track(appt);track(alert);
+  for(const status of ['scheduled','cancelled']){
+    const values={listing,when:'10:00',location:'ReLoop test',status};
+    await commit(buyer,[writeDocument(appt,{...values,id:'123',sellerUid:seller.uid,title:'ReLoop test',price:'0',image:'',seller:'ReLoop',payment:'test',mode:'test'},[]),
+      writeDocument(alert,{...values,buyer:buyer.uid,appointment:'123'},['at'])]);
+    assert.equal((await assertRead(alert,seller,200)).fields.status.stringValue,status);
+  }
+  await readDocument(appt,seller,403);await readDocument(alert,outsider,403);
+  console.log('PASS appointment alert scheduled/cancelled, private payment');
+  const role='moderators/'+outsider.uid;
+  await commit(outsider,writeDocument(role,{},[]),403);
+  const reports=[];
+  for(const [targetType,targetId] of [['listing',listing],['user',seller.uid],['conversation',id]]){
+    const path='reports/check-'+buyer.uid+'-'+targetType;
+    track(path);
+    const values={reporterId:buyer.uid,targetType,targetId,status:'pending',reason:'other',details:'V2.5 automated test'};
+    await commit(buyer,writeDocument(path,values,['createdAt']));
+    await readDocument(path,seller,403);
+    await readDocument(path,outsider,403);
+    const review=writeDocument(path,{status:'resolved',reviewedBy:outsider.uid},['reviewedAt']);
+    review.updateMask={fieldPaths:['status','reviewedBy']};
+    await commit(outsider,review,403);
+    reports.push(review);
+  }
+  if(project==='demo-reloop-campus'){
+    await commit({firestore:{Authorization:'Bearer owner'}},writeDocument(role,{},[]));
+    for(const review of reports)await commit(outsider,review);
+    await readDocument(first,outsider,403);
+  }
+  console.log('PASS report queue, privacy, privileged review limited to emulator');
+}
+
 async function main() {
   const owner = await createGuest();
   const other = await createGuest();
@@ -257,6 +338,7 @@ async function main() {
   await commit(recovered,ownedListing);
   assert.equal((await feed()).length,1);
   await readDocument(listingPath, other);
+  await verifyChat(recovered,other,await createGuest(),listingPath.split('/').pop());
   const buyerEmail = 'buyer-'+other.uid.toLowerCase()+'@example.com';
   const buyer = await authAccount('update',{idToken:other.token,email:buyerEmail,password});
   const favorite = 'users/'+buyer.uid+'/savedListings/'+listingPath.split('/').pop();

@@ -49,7 +49,7 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
           icon: const Icon(Icons.block_rounded, color: AppColors.red),
           title: Text('Chặn ${conversation.participant.displayName}?'),
           content: const Text(
-            'Hai bên sẽ không thể tiếp tục nhắn tin trong cuộc trò chuyện này.',
+            'Hai bên sẽ không thể tiếp tục nhắn tin trên mọi tin đăng.',
             textAlign: TextAlign.center,
           ),
           actions: [
@@ -67,20 +67,39 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
       );
       if (confirmed != true || !mounted) return;
     }
-    widget.messagingStore.toggleBlocked(conversation.id);
+    if (!await widget.messagingStore.block(conversation.id) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không cập nhật được. Hãy thử lại.')),
+      );
+    }
   }
 
-  void _submitQuickReport(Conversation conversation) {
+  bool _sending = false;
+  Future<void> _submitQuickReport(Conversation conversation) async {
+    if (_sending) return;
+    setState(() => _sending = true);
     final reason = _quickReasons.isEmpty
         ? ReportReason.unsafeBehavior
         : _quickReasons.first;
-    widget.reportStore.submit(
-      targetType: ReportTargetType.user,
-      targetId: conversation.participant.id,
-      reason: reason,
-      details: 'Báo cáo nhanh từ màn an toàn cuộc trò chuyện.',
-      attachmentPaths: const [],
-    );
+    try {
+      await widget.reportStore.submit(
+        targetType: ReportTargetType.user,
+        targetId: conversation.participant.id,
+        reason: reason,
+        details: _quickReasons.map((r) => r.label).join(', '),
+        attachmentPaths: const [],
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa gửi được báo cáo. Thử lại nhé.')),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('Đã gửi báo cáo nhanh.')));
@@ -161,13 +180,14 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                               ],
                             ),
                           ),
-                          Text(
-                            '${participant.rating.toStringAsFixed(1)} ★',
-                            style: const TextStyle(
-                              color: AppColors.amber,
-                              fontWeight: FontWeight.w800,
+                          if (participant.transactionCount > 0)
+                            Text(
+                              '${participant.rating.toStringAsFixed(1)} ★',
+                              style: const TextStyle(
+                                color: AppColors.amber,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -187,17 +207,18 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                           : 'Chặn ${participant.displayName}',
                       subtitle: conversation.isBlocked
                           ? 'Cho phép hai bên nhắn tin trở lại'
-                          : 'Không thể nhắn tin hoặc xem hồ sơ của nhau',
+                          : 'Chặn tin nhắn giữa hai tài khoản',
                       onTap: () => _toggleBlock(conversation),
                     ),
                     const SizedBox(height: 12),
-                    _SafetyAction(
-                      icon: Icons.outlined_flag_rounded,
-                      color: AppColors.amber,
-                      title: 'Báo cáo người dùng',
-                      subtitle: 'Gửi nội dung cuộc trò chuyện để xem xét',
-                      onTap: () => _openReport(conversation),
-                    ),
+                    if (widget.messagingStore.publishedRoom(conversation.id))
+                      _SafetyAction(
+                        icon: Icons.outlined_flag_rounded,
+                        color: AppColors.amber,
+                        title: 'Báo cáo cuộc trò chuyện',
+                        subtitle: 'Chỉ gửi mô tả bạn nhập và mã hội thoại',
+                        onTap: () => _openReport(conversation),
+                      ),
                     const SizedBox(height: 28),
                     Text(
                       'Lý do báo cáo nhanh',
@@ -259,8 +280,10 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                 padding: const EdgeInsets.fromLTRB(22, 10, 22, 18),
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: AppColors.red),
-                  onPressed: () => _submitQuickReport(conversation),
-                  child: const Text('Gửi báo cáo nhanh'),
+                  onPressed: _sending || _quickReasons.isEmpty
+                      ? null
+                      : () => _submitQuickReport(conversation),
+                  child: const Text('Báo cáo người dùng'),
                 ),
               ),
             ],

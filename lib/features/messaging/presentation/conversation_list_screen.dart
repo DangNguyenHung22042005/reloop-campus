@@ -44,7 +44,6 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
   }
 
   void _openConversation(Conversation conversation) {
-    widget.messagingStore.markRead(conversation.id);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ConversationScreen(
@@ -61,7 +60,10 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
   Widget build(BuildContext context) => SafeArea(
     bottom: false,
     child: AnimatedBuilder(
-      animation: widget.messagingStore,
+      animation: Listenable.merge([
+        widget.messagingStore,
+        widget.marketplaceStore,
+      ]),
       builder: (_, _) {
         final conversations = widget.messagingStore.conversations;
         return Column(
@@ -129,7 +131,7 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
                             ConversationFilter.all => 'Tất cả',
                             ConversationFilter.unread =>
                               'Chưa đọc (${widget.messagingStore.totalUnread})',
-                            ConversationFilter.active => 'Đang giao dịch',
+                            ConversationFilter.active => 'Chưa chặn',
                           }),
                         ),
                       ),
@@ -138,6 +140,11 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
               ),
             ),
             const SizedBox(height: 4),
+            if (widget.messagingStore.error != null)
+              TextButton(
+                onPressed: widget.messagingStore.reconnect,
+                child: Text('${widget.messagingStore.error} Thử lại'),
+              ),
             Expanded(
               child: conversations.isEmpty
                   ? const _EmptyConversations()
@@ -156,7 +163,8 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
                         return _ConversationTile(
                           conversation: conversation,
                           listingTitle:
-                              listing?.title ?? 'Tin đăng không còn tồn tại',
+                              listing?.title ??
+                              'Tin chưa tải hoặc không còn hiển thị',
                           onTap: () => _openConversation(conversation),
                         );
                       },
@@ -218,19 +226,6 @@ class _ConversationTile extends StatelessWidget {
                   ),
                 ),
               ),
-              if (conversation.isActive)
-                const Positioned(
-                  right: 1,
-                  bottom: 1,
-                  child: CircleAvatar(
-                    radius: 6,
-                    backgroundColor: Colors.white,
-                    child: CircleAvatar(
-                      radius: 4,
-                      backgroundColor: AppColors.green,
-                    ),
-                  ),
-                ),
             ],
           ),
           const SizedBox(width: 13),
@@ -306,7 +301,9 @@ class _ConversationTile extends StatelessWidget {
                           shape: BoxShape.circle,
                         ),
                         child: Text(
-                          '${conversation.unreadCount}',
+                          conversation.unreadCount > 99
+                              ? '99+'
+                              : '${conversation.unreadCount}',
                           style: const TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,

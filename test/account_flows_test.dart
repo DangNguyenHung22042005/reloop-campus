@@ -1,3 +1,6 @@
+import 'package:reloop_campus/features/marketplace/application/marketplace_store.dart';
+import 'package:reloop_campus/features/messaging/application/messaging_store.dart';
+import 'package:reloop_campus/features/safety/application/report_store.dart';
 import 'package:reloop_campus/features/account/presentation/settings_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,42 +17,39 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
-  test(
-    'local profile and appointments survive reload and remain separate per account',
-    () async {
-      final store = AccountStore();
-      await store.load('alice');
-      store.name = 'Alice';
-      store.privacy['school'] = false;
-      store.supportRequests.add({
-        'topic': 'Tài khoản',
-        'details': 'Yêu cầu thử nghiệm',
-        'createdAt': '2026-11-05',
-      });
-      store.appointments.add(
-        DemoAppointment(
-          id: '1',
-          title: 'Book',
-          price: 'Free',
-          image: '',
-          seller: 'Demo',
-          location: 'Library',
-          when: 'Tomorrow',
-          payment: 'None',
-          mode: 'Give',
-        ),
-      );
-      await store.save();
-      await store.load('bob');
-      expect(store.name, 'Sinh viên ReLoop');
-      expect(store.appointments, isEmpty);
-      await store.load('alice');
-      expect(store.name, 'Alice');
-      expect(store.privacy['school'], false);
-      expect(store.supportRequests.single['topic'], 'Tài khoản');
-      expect(store.appointments.single.title, 'Book');
-    },
-  );
+  test('local profile and appointments survive reload and remain separate per account', () async {
+    final store = AccountStore();
+    await store.load('alice');
+    store.name = 'Alice';
+    store.privacy['school'] = false;
+    store.supportRequests.add({
+      'topic': 'Tài khoản',
+      'details': 'Yêu cầu thử nghiệm',
+      'createdAt': '2026-11-05',
+    });
+    store.appointments.add(
+      DemoAppointment(
+        id: '1',
+        title: 'Book',
+        price: 'Free',
+        image: '',
+        seller: 'Demo',
+        location: 'Library',
+        when: 'Tomorrow',
+        payment: 'None',
+        mode: 'Give',
+      ),
+    );
+    await store.save();
+    await store.load('bob');
+    expect(store.name, 'Sinh viên ReLoop');
+    expect(store.appointments, isEmpty);
+    await store.load('alice');
+    expect(store.name, 'Alice');
+    expect(store.privacy['school'], false);
+    expect(store.supportRequests.single['topic'], 'Tài khoản');
+    expect(store.appointments.single.title, 'Book');
+  });
   test('remote profile replaces cache and profile updates sync back', () async {
     final repository = _MemoryProfileRepository(
       const AccountProfile(
@@ -182,23 +182,23 @@ void main() {
       ),
     );
     await tester.scrollUntilVisible(
-      find.text('Xác nhận lưu lịch hẹn demo'),
+      find.text('Xác nhận lưu lịch hẹn'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xác nhận lưu lịch hẹn demo'));
+    await tester.tap(find.text('Xác nhận lưu lịch hẹn'));
     await tester.pumpAndSettle();
     expect(AccountStore.instance.appointments, hasLength(1));
     await tester.tap(find.text('Xem lịch hẹn'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Đánh dấu hoàn tất demo'),
+      find.text('Đánh dấu hoàn tất'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Đánh dấu hoàn tất demo'));
+    await tester.tap(find.text('Đánh dấu hoàn tất'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận'));
     await tester.pumpAndSettle();
@@ -221,7 +221,14 @@ void main() {
       const BadgesScreen(),
       const HelpScreen(),
       const AppointmentHistoryScreen(),
-      const NotificationsScreen(),
+      NotificationsScreen(
+        chat: MessagingStore.empty('viewer'),
+        market: MarketplaceStore(
+          null,
+          seller: () => MockListingRepository.linh,
+        ),
+        reports: ReportStore(),
+      ),
       const PrivacySettingsScreen(),
       const HelpCenterScreen(),
       const ContactSupportScreen(),
@@ -230,9 +237,8 @@ void main() {
         MaterialApp(
           theme: AppTheme.light,
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(1.5)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
             child: child!,
           ),
           home: page,

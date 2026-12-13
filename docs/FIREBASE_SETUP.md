@@ -17,7 +17,7 @@
 - Khách dùng **Hồ sơ → Liên kết email** với email mới để giữ nguyên UID. Email đã thuộc tài khoản khác sẽ bị từ chối. Nếu muốn chuyển sang tài khoản đã có, hãy lưu ý dữ liệu giữ ở UID khách cũ. Khách đã đăng xuất chỉ có thể vào lại UID đó nếu đã liên kết email.
 - `users/{uid}` là hồ sơ riêng. `publicProfiles/{uid}` là hồ sơ người bán cho người đã đăng nhập, đọc theo UID. Tên và ảnh bật mặc định, trường mặc định ẩn và ký túc xá, email, giới thiệu luôn nằm ngoài hồ sơ công khai. Chủ UID có thể thay đổi quyền hiển thị trong **Cài đặt → Quyền riêng tư**.
 - Quản trị viên kiểm tra hồ sơ hoặc xác nhận từ trường rồi ghi `studentVerified: true` vào `publicProfiles/{uid}` từ Firebase Console hoặc môi trường dùng Admin SDK. Tài khoản có email và tài khoản đã xác minh sinh viên là hai trạng thái độc lập. Chủ tài khoản chỉ sửa được ba trường hiển thị theo Rules.
-- Tin tự đăng, đồ đã lưu và lịch hẹn mô phỏng được lưu tại `users/{uid}/ownedListings`, `savedListings` và `appointments`. Phiên email trên máy khác đọc lại dữ liệu của cùng UID. Ảnh tin được tải lên Cloudinary (`reloop_campus/listings`) trong chế độ cloud. Tin V2.3 đã xuất bản hiển thị cho mọi tài khoản đăng nhập. Chat xuyên thiết bị thuộc mốc sau. Chat demo dùng UID thật trong phiên hiện tại.
+- Tin tự đăng, đồ đã lưu và lịch hẹn được lưu tại `users/{uid}/ownedListings`, `savedListings` và `appointments`. Phiên email trên máy khác đọc lại dữ liệu của cùng UID. Ảnh tin được tải lên Cloudinary (`reloop_campus/listings`) trong chế độ cloud. Tin V2.3 đã xuất bản hiển thị cho mọi tài khoản đăng nhập. Từ V2.5, hội thoại sử dụng Firestore.
 
 ## Chạy và giữ dữ liệu emulator
 
@@ -106,3 +106,12 @@ Chạy trên máy quản trị Node 24, cài `npm install --no-save --package-lo
 - App lấy trung vị RGB từ viền ảnh bìa thu nhỏ 32 × 32. Ảnh tối, trung tính hoặc không đọc được dùng màu danh mục. Đổi ảnh đầu tiên sẽ tính lại màu khi lưu. Chỉnh chữ giữ màu cũ.
 - Với tin chưa có màu, các thẻ dùng thumbnail và bộ nhớ đệm trong phiên. Người xem không ghi vào tin người khác. Chủ tin lưu lại bằng bản mới để đồng bộ màu. Bản cũ ghi đè toàn bộ tin có thể làm mất trường này.
 - Kiểm thử bằng hai tài khoản. Đăng ảnh đèn nền mint rồi đổi bìa sang ghế nền lavender. Kiểm tra Khám phá, Tìm kiếm, Đồ đã lưu và Hồ sơ người bán từ tài khoản thứ hai.
+
+### V2.5 · Trò chuyện, thông báo và kiểm duyệt
+
+- Người mua mở chi tiết tin rồi gửi tin nhắn đầu tiên. Mã phòng ghép listingId, UID người mua và UID người bán. Mỗi lần gửi ghi đồng thời chats/{id} và messages/{mid} bên dưới. Tin tối đa 1.500 ký tự. Thử lại dùng cùng mid. Firestore có thể gửi tiếp sau khi app báo quá thời gian. Hàng chờ hiển thị lỗi chỉ tồn tại trong phiên.
+- Hai thành viên xem được lịch sử kể cả khi tin bị ẩn. Tải 30 tin mới nhất, mỗi lần tải thêm tăng giới hạn 30. Thao tác này đọc lại phần lịch sử đã tải. chatPrefs lưu số tin đến mà tài khoản hiện tại đã đọc (seen), muted và tổng số tin lúc ẩn (hidden). Tin mới làm hiện lại phòng. blocks trong users/{uid} chặn gửi hai chiều trên mọi tin giữa hai UID.
+- Thông báo trong app dùng listener Firestore. Lịch mới có sellerUid và listing. Người bán nhận meetingAlerts với trạng thái, thời gian, địa điểm và mã liên quan, không có thông tin thanh toán. Lịch cũ thiếu liên kết vẫn riêng tư. Chưa dùng FCM.
+- Tài khoản có quyền quản lý Firebase Console có thể cấp vai trò bằng cách tạo tài liệu moderators/{UID} với ID chính xác của người kiểm duyệt, ví dụ thêm trường ghi chú nội bộ. Quyền dựa trên sự tồn tại của tài liệu. Xóa tài liệu để thu hồi. Client không thể ghi moderators. Không dùng UID khách cho vai trò này.
+- Hồ sơ → Kiểm duyệt báo cáo. Lọc theo loại, chọn Chờ xử lý → Đang xem → Đã xử lý hoặc Bác bỏ. Lưu reviewedBy và reviewedAt. Không cấp quyền đọc chat riêng cho người kiểm duyệt. Xử lý ở đây là cập nhật kết quả xem xét, không tự khóa tài khoản. Báo cáo chỉ gồm văn bản và định danh, không tự gửi lịch sử.
+- Kiểm thử bằng lệnh emulators:exec ở trên. Trên 2 máy đăng nhập UID khác nhau, thử nhắn qua lại, tắt thông báo, ẩn, nhắn lại, chặn, bỏ chặn, thay đổi lịch hẹn. Dùng UID thứ ba kiểm tra quyền riêng tư. Bộ test chỉ tạo vai trò tạm trên Emulator.

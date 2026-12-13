@@ -1,6 +1,13 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../messaging/application/messaging_store.dart';
+import '../../messaging/application/cloud_messaging_store.dart';
+import '../../messaging/presentation/conversation_screen.dart';
+import '../../marketplace/application/marketplace_store.dart';
+import '../../safety/application/report_store.dart';
+
 import 'dart:async';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/photo_uploader.dart';
@@ -791,13 +798,41 @@ class PolicyScreen extends StatelessWidget {
   );
 }
 
-class NotificationsScreen extends StatelessWidget {
-  const NotificationsScreen({super.key});
+class NotificationsScreen extends StatefulWidget {
+  const NotificationsScreen({
+    super.key,
+    required this.chat,
+    required this.market,
+    required this.reports,
+  });
+  final MessagingStore chat;
+  final MarketplaceStore market;
+  final ReportStore reports;
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: AccountStore.instance,
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  late final _user = FirebaseFirestore.instance
+      .collection('users')
+      .doc(widget.chat.currentUserId);
+  late final _incoming = _user
+      .collection('meetingAlerts')
+      .orderBy('at', descending: true)
+      .snapshots();
+  late final _mine = _user.collection('appointments').snapshots();
+  bool enabled(String status) => status == 'completed'
+      ? (AccountStore.instance.extraNotifications['completed'] ?? true)
+      : AccountStore.instance.reminders;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      widget.chat,
+      AccountStore.instance,
+      widget.market,
+    ]),
     builder: (context, _) {
-      final s = AccountStore.instance;
+      final chat = widget.chat;
       return AccountPage(
         title: 'Thông báo',
         action: IconButton(
@@ -807,29 +842,106 @@ class NotificationsScreen extends StatelessWidget {
           icon: const Icon(Icons.settings_outlined),
         ),
         children: [
-          const InfoCard(
-            icon: Icons.notifications_none_outlined,
-            title: 'Góc cập nhật của bạn',
-            text:
-                'Những lịch hẹn trong tài khoản của bạn sẽ xuất hiện tại đây.',
-          ),
-          if (s.appointments.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('Chưa có thông báo mới.')),
-            ),
-          for (final a in s.appointments)
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.event_outlined)),
-                title: Text(a.title),
-                subtitle: Text('${a.statusLabel} · ${a.when}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openAccountPage(
-                  context,
-                  AppointmentDetailScreen(appointment: a),
+          const Text('Tin nhắn chưa đọc'),
+          if (!AccountStore.instance.messages)
+            const Text('Đã tắt thông báo tin nhắn.')
+          else if (chat.alerts.isEmpty)
+            const Text('Không có tin nhắn mới.')
+          else
+            for (final c in chat.alerts)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.chat_outlined),
+                  title: Text(c.participant.displayName),
+                  subtitle: Text(
+                    c.lastMessage,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Badge.count(count: c.unreadCount),
+                  onTap: () => openAccountPage(
+                    context,
+                    ConversationScreen(
+                      conversationId: c.id,
+                      messagingStore: chat,
+                      marketplaceStore: widget.market,
+                      reportStore: widget.reports,
+                    ),
+                  ),
                 ),
               ),
+          const SizedBox(height: 20),
+          const Text('Lịch hẹn từ người mua'),
+          if (chat is CloudMessagingStore)
+            StreamBuilder(
+              stream: _incoming,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Text('Chưa tải được lịch hẹn.');
+                }
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final docs = snapshot.data!.docs.where(
+                  (d) => enabled(d['status']),
+                );
+                if (docs.isEmpty) return const Text('Chưa có cập nhật.');
+                return Column(
+                  children: [
+                    for (final doc in docs)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.event_available_outlined),
+                          title: Text(
+                            widget.market.listingById(doc['listing'])?.title ??
+                                'Lịch hẹn nhận đồ',
+                          ),
+                          subtitle: Text(
+                            '${switch (doc['status']) {
+                              'cancelled' => 'Đã hủy',
+                              'completed' => 'Đã hoàn tất',
+                              _ => 'Đề xuất mới',
+                            }} · ${doc['when']}\n${doc['location']}',
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          const SizedBox(height: 20),
+          const Text('Lịch bạn đã đặt'),
+          if (chat is! CloudMessagingStore)
+            for (final a in AccountStore.instance.appointments)
+              ListTile(title: Text(a.title))
+          else
+            StreamBuilder(
+              stream: _mine,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Text('Chưa tải được lịch hẹn.');
+                }
+                if (!snapshot.hasData) return const LinearProgressIndicator();
+                final items = snapshot.data!.docs.reversed
+                    .map((d) => DemoAppointment.fromJson(d.data()))
+                    .where((a) => enabled(a.status));
+                if (items.isEmpty) return const Text('Chưa có cập nhật.');
+                return Column(
+                  children: [
+                    for (final a in items)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.event_outlined),
+                          title: Text(a.title),
+                          subtitle: Text('${a.statusLabel} · ${a.when}'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => openAccountPage(
+                            context,
+                            AppointmentDetailScreen(appointment: a),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
         ],
       );
