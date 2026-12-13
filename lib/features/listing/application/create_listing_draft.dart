@@ -4,6 +4,12 @@ class CreateListingDraft {
   ExchangeMode mode = ExchangeMode.sell;
   String category = 'Sách';
   final List<String> imagePaths = [];
+  String swapFor = '', loanPeriod = '', returnTerms = '';
+  void movePhoto(int from, int to) {
+    final image = imagePaths.removeAt(from);
+    imagePaths.insert(to, image);
+  }
+
   String title = '';
   int? price;
   ItemCondition condition = ItemCondition.good;
@@ -17,6 +23,14 @@ class CreateListingDraft {
     imagePaths
       ..clear()
       ..addAll(listing.imageUrls);
+    swapFor = listing.swapFor;
+    loanPeriod = listing.loanPeriod;
+    returnTerms = listing.returnTerms;
+    if (listing.availability.isNotEmpty) {
+      availability
+        ..clear()
+        ..addAll(listing.availability);
+    }
     title = listing.title;
     price = listing.price;
     condition = listing.condition;
@@ -36,6 +50,7 @@ class CreateListingDraft {
   void reset() {
     mode = ExchangeMode.sell;
     category = 'Sách';
+    swapFor = loanPeriod = returnTerms = '';
     imagePaths.clear();
     title = '';
     price = null;

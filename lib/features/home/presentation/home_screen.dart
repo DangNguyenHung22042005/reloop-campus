@@ -48,11 +48,9 @@ class HomeScreen extends StatelessWidget {
       builder: (context, _) {
         final featured = store.featuredListings;
         final spotlight = featured.isEmpty ? null : featured.first;
-        final cards = featured.take(4).toList()
-          ..sort((a, b) => _categoryOrder(a).compareTo(_categoryOrder(b)));
+        final cards = featured.take(4).toList();
         return RefreshIndicator(
-          onRefresh: () =>
-              Future<void>.delayed(const Duration(milliseconds: 450)),
+          onRefresh: store.sync,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
@@ -115,6 +113,12 @@ class HomeScreen extends StatelessWidget {
                 action: 'Xem thêm →',
                 onAction: () => onSearchTap('Tất cả'),
               ),
+              if (store.feedFailed)
+                TextButton.icon(
+                  onPressed: store.sync,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Chưa tải được bảng tin. Thử lại'),
+                ),
               if (cards.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 16),
@@ -171,12 +175,6 @@ class HomeScreen extends StatelessWidget {
       },
     ),
   );
-
-  static int _categoryOrder(Listing listing) => switch (listing.category) {
-    'Sách' => 1,
-    'Di chuyển' => 2,
-    _ => 0,
-  };
 }
 
 class _Spotlight extends StatelessWidget {
@@ -236,7 +234,7 @@ class _Spotlight extends StatelessWidget {
               child: AspectRatio(
                 aspectRatio: .8,
                 child: ProductPhoto(
-                  imageUrl: listing.imageUrls.firstOrNull ?? '',
+                  imageUrl: listing.thumbnail,
                   borderRadius: 17,
                 ),
               ),

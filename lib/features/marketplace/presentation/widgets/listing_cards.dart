@@ -24,6 +24,7 @@ class ListingGridCard extends StatelessWidget {
     final subtitle = switch (listing.exchangeModes.firstOrNull) {
       ExchangeMode.giveAway => 'Tặng',
       ExchangeMode.swap => 'Đổi',
+      ExchangeMode.borrow => 'Mượn',
       _ => listing.formattedPrice,
     };
     final marketplace = store;
@@ -43,7 +44,7 @@ class ListingGridCard extends StatelessWidget {
                   child: Hero(
                     tag: 'listing-${listing.id}',
                     child: ProductPhoto(
-                      imageUrl: listing.imageUrls.firstOrNull ?? '',
+                      imageUrl: listing.thumbnail,
                       borderRadius: 0,
                       backgroundColor: color,
                     ),
@@ -147,7 +148,7 @@ class ListingListCard extends StatelessWidget {
             Hero(
               tag: 'listing-${listing.id}',
               child: ProductPhoto(
-                imageUrl: listing.imageUrls.firstOrNull ?? '',
+                imageUrl: listing.thumbnail,
                 width: 96,
                 height: 96,
                 backgroundColor: listingPhotoTint(listing),

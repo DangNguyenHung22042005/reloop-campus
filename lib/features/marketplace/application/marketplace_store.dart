@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../../../core/photo_uploader.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -30,6 +34,49 @@ class MarketplaceStore extends ChangeNotifier {
   bool _disposed = false;
   bool syncFailed = false;
   bool loading = false;
+  bool feedFailed = false;
+  StreamSubscription<List<Listing>>? _feed;
+  final _remoteIds = <String>{};
+  void _watchFeed() {
+    if (_feed != null && !feedFailed) return;
+    _feed?.cancel();
+    _feed = _owned!.watchOthers().listen(
+      (rows) {
+        if (_disposed) return;
+        feedFailed = false;
+        _listings.removeWhere((l) => _remoteIds.contains(l.id));
+        _remoteIds.clear();
+        final local = _listings.map((l) => l.id).toSet();
+        for (final item in rows) {
+          if (!local.contains(item.id) && _remoteIds.add(item.id)) {
+            _listings.add(item);
+          }
+        }
+        _sortFeed();
+        notifyListeners();
+      },
+      onError: (Object error) {
+        if (_disposed) return;
+        feedFailed = true;
+        debugPrint('Listing feed: $error');
+        notifyListeners();
+      },
+    );
+  }
+
+  void _sortFeed() {
+    final mine = currentSeller.id;
+    final live =
+        _listings
+            .where((l) => l.seller.id == mine || _remoteIds.contains(l.id))
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _listings.removeWhere(
+      (l) => l.seller.id == mine || _remoteIds.contains(l.id),
+    );
+    _listings.insertAll(0, live);
+  }
+
   final List<String> _searchHistory = [];
 
   String _query = '';
@@ -75,6 +122,7 @@ class MarketplaceStore extends ChangeNotifier {
         _pendingListings.isNotEmpty) {
       return;
     }
+    _watchFeed();
     loading = true;
     notifyListeners();
     try {
@@ -83,6 +131,7 @@ class MarketplaceStore extends ChangeNotifier {
       if (_disposed) return;
       _listings.removeWhere((listing) => listing.seller.id == currentSeller.id);
       _listings.insertAll(0, owned);
+      _sortFeed();
       _savedIds
         ..clear()
         ..addAll(saved.map((entry) => entry['id'] as String));
@@ -98,6 +147,7 @@ class MarketplaceStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _feed?.cancel();
     super.dispose();
   }
 
@@ -216,7 +266,7 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Listing?> publishListing(Listing listing) async {
+  Future<Listing?> publishListing(Listing listing, {UploadTask? task}) async {
     if (loading || _disposed || listing.seller.id != currentSeller.id) {
       return null;
     }
@@ -226,8 +276,9 @@ class MarketplaceStore extends ChangeNotifier {
     }
     if (!_pendingListings.add(listing.id)) return null;
     try {
-      final saved = await _owned?.save(listing) ?? listing;
+      final saved = await _owned?.save(listing, task: task) ?? listing;
       if (_disposed) return null;
+      _listings.removeWhere((item) => item.id == saved.id);
       _listings.insert(0, saved);
       notifyListeners();
       return saved;
@@ -236,7 +287,7 @@ class MarketplaceStore extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateListing(Listing listing) async {
+  Future<bool> updateListing(Listing listing, {UploadTask? task}) async {
     final index = _listings.indexWhere((item) => item.id == listing.id);
     if (loading ||
         _disposed ||
@@ -247,7 +298,7 @@ class MarketplaceStore extends ChangeNotifier {
     }
     if (!_pendingListings.add(listing.id)) return false;
     try {
-      final saved = await _owned?.save(listing) ?? listing;
+      final saved = await _owned?.save(listing, task: task) ?? listing;
       if (_disposed) return false;
       final updatedIndex = _listings.indexWhere(
         (item) => item.id == listing.id,
@@ -273,7 +324,7 @@ class MarketplaceStore extends ChangeNotifier {
       return false;
     }
     try {
-      await _owned?.delete(listingId);
+      await _owned?.delete(_listings[index]);
       if (_disposed) return false;
       _listings.removeWhere((item) => item.id == listingId);
       notifyListeners();

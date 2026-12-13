@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../../../core/photo_uploader.dart';
 import '../../account/data/account_documents.dart';
 import '../domain/marketplace_models.dart';
@@ -16,42 +18,94 @@ class OwnedListingsRepository {
 
   Future<List<Listing>> load(Seller seller) async {
     final rows = await documents.read('ownedListings');
-    return rows.map((data) {
-      final detail = data['conditionDetail'] as Map<String, dynamic>;
-      return Listing(
-        id: data['id'] as String,
-        title: data['title'] as String,
-        description: data['description'] as String,
-        imageUrls: List<String>.from(data['imageUrls'] as List),
-        price: data['price'] as int?,
-        category: data['category'] as String,
-        condition: ItemCondition.values.byName(data['condition'] as String),
-        conditionLabel: data['conditionLabel'] as String,
-        exchangeModes: (data['exchangeModes'] as List)
-            .map((mode) => ExchangeMode.values.byName(mode as String))
-            .toList(),
-        distanceKm: (data['distanceKm'] as num).toDouble(),
-        location: data['location'] as String,
-        seller: seller,
-        createdAt: DateTime.fromMillisecondsSinceEpoch(
-          data['createdAt'] as int,
-        ),
-        status: ListingStatus.values.byName(data['status'] as String),
-        featured: true,
-        conditionDetail: ListingConditionDetail(
-          functionality: detail['functionality'] as String,
-          appearance: detail['appearance'] as String,
-          accessories: detail['accessories'] as String,
-          cleanliness: detail['cleanliness'] as String,
-          score: detail['score'] as int,
-        ),
-      );
-    }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return rows
+        .where((row) => row['status'] != 'deleted')
+        .map((row) => _decode(row, seller))
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
-  Future<Listing> save(Listing listing) async {
+  Stream<List<Listing>> watchOthers() =>
+      documents.watchPublished().asyncMap((rows) async {
+        final sellers = <String, Future<Seller>>{};
+        final result = <Listing>[];
+        final others = rows.where(
+          (r) => r['ownerId'] != uid && r['status'] == 'active',
+        );
+        for (final row in others) {
+          final id = row['ownerId'] as String;
+          sellers.putIfAbsent(id, () => _seller(id));
+        }
+        for (final row in others) {
+          result.add(_decode(row, await sellers[row['ownerId']]!));
+        }
+        return result;
+      });
+
+  Future<Seller> _seller(String id) async {
+    Map<String, dynamic> profile = {};
+    try {
+      profile = await documents.publicSeller(id);
+    } on Exception {
+      // A missing public profile must not expose private account fields.
+    }
+    final name = profile['displayName'] as String? ?? 'Thành viên ReLoop';
+    return Seller(
+      id: id,
+      displayName: name,
+      initials: name.isEmpty ? 'R' : name.substring(0, 1),
+      university: profile['university'] as String? ?? '',
+      avatarUrl: profile['avatarUrl'] as String? ?? '',
+      verified: profile['studentVerified'] == true,
+      memberSince: DateTime.now().year,
+      rating: 0,
+      transactionCount: 0,
+      responseRate: 0,
+    );
+  }
+
+  Listing _decode(Map<String, dynamic> data, Seller seller) {
+    final detail = data['conditionDetail'] as Map<String, dynamic>;
+    return Listing(
+      id: data['id'] as String,
+      swapFor: data['swapFor'] as String? ?? '',
+      loanPeriod: data['loanPeriod'] as String? ?? '',
+      returnTerms: data['returnTerms'] as String? ?? '',
+      availability: List<String>.from(data['availability'] as List? ?? []),
+      title: data['title'] as String,
+      description: data['description'] as String,
+      imageUrls: List<String>.from(data['imageUrls'] as List),
+      price: data['price'] as int?,
+      category: data['category'] as String,
+      condition: ItemCondition.values.byName(data['condition'] as String),
+      conditionLabel: data['conditionLabel'] as String,
+      exchangeModes: (data['exchangeModes'] as List)
+          .map((mode) => ExchangeMode.values.byName(mode as String))
+          .toList(),
+      distanceKm: (data['distanceKm'] as num).toDouble(),
+      location: data['location'] as String,
+      seller: seller,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(data['createdAt'] as int),
+      status: ListingStatus.values.byName(data['status'] as String),
+      featured: true,
+      conditionDetail: ListingConditionDetail(
+        functionality: detail['functionality'] as String,
+        appearance: detail['appearance'] as String,
+        accessories: detail['accessories'] as String,
+        cleanliness: detail['cleanliness'] as String,
+        score: detail['score'] as int,
+      ),
+    );
+  }
+
+  Future<Listing> save(Listing listing, {UploadTask? task}) async {
+    if (listing.imageUrls.isEmpty || listing.imageUrls.length > 5) {
+      throw const PhotoUploadException('Chọn từ 1 đến 5 ảnh.');
+    }
     final urls = <String>[];
     for (final image in listing.imageUrls) {
+      task?.check();
+      task?.progress(urls.length, listing.imageUrls.length);
       if (image.startsWith("assets/") ||
           image.startsWith("https://") ||
           image.startsWith("http://")) {
@@ -64,13 +118,26 @@ class OwnedListingsRepository {
         image,
         PhotoKind.listing,
         listingId: listing.id,
+        task: task,
       );
       urls.add(url);
     }
+    task?.check();
+    task?.progress(urls.length, urls.length);
     final saved = listing.copyWith(imageUrls: urls);
     final detail = saved.conditionDetail;
     await documents.write('ownedListings', saved.id, {
       'ownerId': uid,
+      'published': saved.status == ListingStatus.active,
+      'coverUrl': urls.first,
+      'imagePaths': urls.map((url) => Uri.parse(url).path).toList(),
+      'swapFor': saved.swapFor,
+      'loanPeriod': saved.loanPeriod,
+      'returnTerms': saved.returnTerms,
+      'availability': saved.availability.isEmpty
+          ? ['08:00 – 10:00']
+          : saved.availability,
+      'updatedAt': FieldValue.serverTimestamp(),
       'title': saved.title,
       'description': saved.description,
       'imageUrls': saved.imageUrls,
@@ -95,5 +162,16 @@ class OwnedListingsRepository {
     return saved;
   }
 
-  Future<void> delete(String id) => documents.delete('ownedListings', id);
+  Future<void> delete(Listing listing) async {
+    await documents.write('ownedListings', listing.id, {
+      'ownerId': uid,
+      'status': 'deleted',
+      'published': false,
+      'title': listing.title,
+      'price': listing.price,
+      'createdAt': listing.createdAt.millisecondsSinceEpoch,
+      'deletedAt': FieldValue.serverTimestamp(),
+    });
+    _pendingUrls.removeWhere((key, _) => key.$1 == listing.id);
+  }
 }

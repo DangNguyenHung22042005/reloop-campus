@@ -17,7 +17,7 @@
 - Khách dùng **Hồ sơ → Liên kết email** với email mới để giữ nguyên UID. Email đã thuộc tài khoản khác sẽ bị từ chối. Nếu muốn chuyển sang tài khoản đã có, hãy lưu ý dữ liệu giữ ở UID khách cũ. Khách đã đăng xuất chỉ có thể vào lại UID đó nếu đã liên kết email.
 - `users/{uid}` là hồ sơ riêng. `publicProfiles/{uid}` là hồ sơ người bán cho người đã đăng nhập, đọc theo UID. Tên và ảnh bật mặc định, trường mặc định ẩn và ký túc xá, email, giới thiệu luôn nằm ngoài hồ sơ công khai. Chủ UID có thể thay đổi quyền hiển thị trong **Cài đặt → Quyền riêng tư**.
 - Quản trị viên kiểm tra hồ sơ hoặc xác nhận từ trường rồi ghi `studentVerified: true` vào `publicProfiles/{uid}` từ Firebase Console hoặc môi trường dùng Admin SDK. Tài khoản có email và tài khoản đã xác minh sinh viên là hai trạng thái độc lập. Chủ tài khoản chỉ sửa được ba trường hiển thị theo Rules.
-- Tin tự đăng, đồ đã lưu và lịch hẹn mô phỏng được lưu tại `users/{uid}/ownedListings`, `savedListings` và `appointments`. Phiên email trên máy khác đọc lại dữ liệu của cùng UID. Ảnh tin được tải lên Cloudinary (`reloop_campus/listings`) trong chế độ cloud. Tin tự đăng hiện xuất hiện trong phiên của chủ tin. Danh sách tin chung và chat xuyên thiết bị thuộc các mốc sau. Chat demo dùng UID thật trong phiên hiện tại.
+- Tin tự đăng, đồ đã lưu và lịch hẹn mô phỏng được lưu tại `users/{uid}/ownedListings`, `savedListings` và `appointments`. Phiên email trên máy khác đọc lại dữ liệu của cùng UID. Ảnh tin được tải lên Cloudinary (`reloop_campus/listings`) trong chế độ cloud. Tin V2.3 đã xuất bản hiển thị cho mọi tài khoản đăng nhập. Chat xuyên thiết bị thuộc mốc sau. Chat demo dùng UID thật trong phiên hiện tại.
 
 ## Chạy và giữ dữ liệu emulator
 
@@ -65,7 +65,7 @@ npx --yes firebase-tools@15.35.0 emulators:exec --project demo-reloop-campus --o
 
 - [firestore.rules](../firestore.rules) giới hạn dữ liệu riêng theo UID. Hồ sơ công khai phải khớp thiết lập hiển thị của hồ sơ riêng. Hồ sơ cũ thiếu `createdAt` hoặc có giá trị `null` được bổ sung dấu thời gian server khi lưu.
 - [storage.rules](../storage.rules) dùng trong Storage Emulator, giới hạn đọc qua API và tải ảnh lên theo chủ UID. Giới hạn ảnh dưới 5 MiB. URL có token dùng để hiển thị ảnh. Tắt hiển thị avatar gỡ URL khỏi hồ sơ công khai. URL đã được chia sẻ vẫn hoạt động cho đến khi token bị thu hồi hoặc object bị xóa.
-- [firestore.indexes.json](../firestore.indexes.json) hiện chưa khai báo index tổng hợp. Thêm index cùng tính năng tạo truy vấn mới.
+- [firestore.indexes.json](../firestore.indexes.json) khai báo index cho bảng tin qua collection group. Thêm index cùng tính năng tạo truy vấn mới.
 - [firebase.json](../firebase.json) trỏ vào ba tệp trên. Emulator dùng phiên bản tệp local lúc chạy. Project thật dùng Rules đã được publish trong Console.
 
 ## Khi nhóm chuyển sang chạy cloud
@@ -77,3 +77,17 @@ npx --yes firebase-tools@15.35.0 emulators:exec --project demo-reloop-campus --o
 5. Storage Emulator qua REST chỉ dùng khi chạy cục bộ. Không cần Blaze hoặc deploy Storage Rules cho luồng Cloudinary.
 
 [Firebase Local Emulator Suite](https://firebase.google.com/docs/emulator-suite/install_and_configure) · [Cloudinary Upload Presets](https://cloudinary.com/documentation/upload_presets)
+## V2.3 · Tin đăng và ảnh
+
+- Mỗi bản nháp giữ một ID ngẫu nhiên và thời điểm tạo qua các lần thử lại trong cùng phiên. Đóng hẳn ứng dụng sẽ mất bản nháp chưa gửi. Dữ liệu chính nằm tại `users/{uid}/ownedListings/{listingId}`. Tải xong 1–5 ảnh mới ghi cả tin. Ảnh đầu của `imageUrls` là `coverUrl`, còn `imagePaths` lưu đường dẫn theo cùng thứ tự. Thẻ nhỏ yêu cầu bản Cloudinary tối đa 480 px. Các tệp ảnh demo dùng đường dẫn asset có sẵn trên mỗi máy.
+- Bảng tin dùng collection group `ownedListings`, lọc `published == true`, cần single-field index ASCENDING, scope COLLECTION_GROUP trong firestore.indexes.json. Người đã đăng nhập chỉ đọc tin công khai và tin của mình. Chỉ chủ tin được ghi. Tên và avatar lấy từ publicProfiles. Các tin cũ chưa có published vẫn riêng tư cho đến khi chủ tin chỉnh sửa và lưu ở trạng thái đang hiển thị. Tin Đổi/Mượn cũ cần bổ sung trường mới trước khi đăng lại.
+- Khi xóa mềm, giữ mã, chủ, thời điểm, tên và giá. Lịch hẹn có thông tin riêng. Gỡ tin không vô hiệu hóa URL Cloudinary đã chia sẻ. Rules kiểm tra cấu trúc và nguồn URL, không thể kiểm chứng file tồn tại hoặc bản quyền ảnh. Preset unsigned dành cho demo. Khi thay cloud name cần cập nhật cả Rules.
+- Dùng hai tài khoản khác nhau, A đăng hai ảnh, B kiểm tra Khám phá và Tìm kiếm. Đổi bìa, ẩn, hiện lại, kết thúc và xóa. Kiểm tra B thấy đúng trạng thái. Tắt mạng trong lúc tải ảnh thứ hai, bật lại và thử lại, kiểm tra chỉ một document. Nếu mất mạng khi đã gửi ghi Firestore, thao tác có thể hoàn thành sau khi kết nối lại.
+- Kiểm thử với emulator bằng lệnh ở trên. Dùng `flutter test test/listing_flow_test.dart` và `node tool/verify-cleanup.cjs` để kiểm tra form, thử lại và bộ lọc ảnh.
+
+### Dọn ảnh thay thế và upload bị bỏ dở
+
+Chạy trên máy quản trị Node 24, cài `npm install --no-save --package-lock=false firebase-admin` trong thư mục tool hoặc môi trường quản trị riêng. Dùng Application Default Credentials có quyền đọc Firestore, đặt CLOUDINARY_API_KEY và CLOUDINARY_API_SECRET trong môi trường quản trị riêng, tuyệt đối không đưa vào app hoặc Git.
+
+1. `node tool/cleanup-listing-images.cjs` chỉ liệt kê ảnh hơn 7 ngày trong reloop_campus/listings mà tin, lịch hẹn, hồ sơ riêng và công khai không còn tham chiếu. Chi phí đọc tăng theo số document. Bộ lọc dựa trên thời gian tạo ảnh.
+2. Rà lại danh sách, tránh chạy khi đang sửa tin. Chỉ khi đã xác nhận một ID cụ thể, chạy `node tool/cleanup-listing-images.cjs --delete <public_id>`. Công cụ đọc lại các tham chiếu trước khi xóa. Cần lên lịch riêng nếu muốn tự động hóa. Không dùng chung thư mục ảnh này cho dự án khác.

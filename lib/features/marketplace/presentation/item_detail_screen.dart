@@ -48,13 +48,17 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     super.dispose();
   }
 
+  Listing? get _live => widget.store.listingById(widget.listing.id);
   void _openGallery() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ItemGalleryScreen(
-          listing: widget.listing,
+          listing: _live ?? widget.listing,
           store: widget.store,
-          initialIndex: _imageIndex,
+          initialIndex: _imageIndex.clamp(
+            0,
+            (_live ?? widget.listing).imageUrls.length - 1,
+          ),
         ),
       ),
     );
@@ -121,7 +125,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       DemoNotice.show(context);
       return;
     }
-    final conversation = messagingStore.openOrCreateForListing(widget.listing);
+    final conversation = messagingStore.openOrCreateForListing(
+      _live ?? widget.listing,
+    );
     if (conversation == null) {
       DemoNotice.show(
         context,
@@ -142,8 +148,18 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final listing = widget.listing;
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.store,
+    builder: (_, _) => _details(context),
+  );
+  Widget _details(BuildContext context) {
+    final listing = _live;
+    if (listing == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('Tin này không còn hiển thị.')),
+      );
+    }
     final profile = listing.seller.id == widget.store.currentSeller.id
         ? AccountStore.instance.publicProfile
         : null;
@@ -229,7 +245,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                           size: 16,
                         ),
                         label: Text(
-                          '${(_imageIndex + 1).toString().padLeft(2, '0')} / ${images.length.toString().padLeft(2, '0')}',
+                          '${(_imageIndex + 1).clamp(1, images.length).toString().padLeft(2, '0')} / ${images.length.toString().padLeft(2, '0')}',
                         ),
                         tooltip: 'Xem thư viện ảnh',
                         onPressed: _openGallery,
@@ -277,6 +293,14 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             ),
           ),
           const SizedBox(height: 10),
+          if (listing.swapFor.isNotEmpty)
+            Text('Món muốn đổi · ${listing.swapFor}'),
+          if (listing.loanPeriod.isNotEmpty)
+            Text(
+              'Thời hạn · ${listing.loanPeriod}\nĐiều kiện trả · ${listing.returnTerms}',
+            ),
+          if (listing.availability.isNotEmpty)
+            Text('Giờ gặp · ${listing.availability.join(", ")}'),
           Text(
             listing.description,
             style: Theme.of(context).textTheme.bodyLarge

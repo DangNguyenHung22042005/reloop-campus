@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');
+const {unused}=require('./cleanup-listing-images.cjs');
+const asset={asset_folder:'reloop_campus/listings',type:'upload',resource_type:'image',created_at:'2020-01-01'};
+const assets=['old','pending','appointment','avatar','active','hidden'].map(public_id=>({...asset,public_id}));
+assets[1].created_at=new Date().toISOString();
+assets[3].asset_folder='reloop_campus/avatars';
+const root='https://res.cloudinary.com/wcczxccd/image/upload/v1/';
+const docs=[{image:root+'appointment.jpg'},{imageUrls:[root+'active.jpg',root+'hidden.jpg']}];
+assert.deepEqual(unused(assets,docs).map(a=>a.public_id),['old']);
+console.log('PASS only expired and unreferenced listing assets are eligible');

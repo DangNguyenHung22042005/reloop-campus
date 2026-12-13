@@ -51,6 +51,29 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
 
   Future<void> _changeStatus(Listing listing, ListingStatus status) async {
     Navigator.of(context).pop();
+    if (status != ListingStatus.hidden) {
+      final again = status == ListingStatus.active;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(again ? 'Hiển thị lại tin?' : 'Xác nhận đã trao đổi'),
+          content: Text(
+            again ? 'Mọi người sẽ thấy tin này trên bảng tin.' : 'Tin sẽ được gỡ khỏi bảng tin và chuyển sang mục đã trao đổi.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Xác nhận'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     try {
       if (!await widget.store.changeListingStatus(listing.id, status)) {
         if (mounted) _message('Chưa đổi được trạng thái. Hãy thử lại.');
@@ -254,7 +277,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                           setState(() => _filter = ListingStatus.hidden),
                     ),
                     _FilterChip(
-                      label: 'Đã bán',
+                      label: 'Đã bán / trao đổi',
                       count: widget.store.myListings
                           .where((item) => item.status == ListingStatus.sold)
                           .length,
@@ -396,7 +419,7 @@ class _MyListingCard extends StatelessWidget {
           Opacity(
             opacity: listing.status == ListingStatus.active ? 1 : .62,
             child: ProductPhoto(
-              imageUrl: listing.imageUrls.first,
+              imageUrl: listing.thumbnail,
               width: 118,
               height: 124,
               borderRadius: 16,

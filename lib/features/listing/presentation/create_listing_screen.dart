@@ -1,3 +1,6 @@
+import 'dart:math' show Random;
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -36,7 +39,14 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   int _step = 0;
   Listing? _publishedListing;
   bool _saving = false;
-  String? _draftListingId;
+  static String _newId() =>
+      'user-${List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, "0")).join()}';
+  static final _random = Random.secure();
+  String _draftListingId = _newId();
+  DateTime? _createdAt;
+  UploadTask? _upload;
+  int _done = 0;
+  bool _retry = false;
 
   bool get _isEditing => widget.listingToEdit != null;
 
@@ -53,6 +63,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   @override
   void dispose() {
+    _upload?.cancel();
     _titleController.dispose();
     _priceController.dispose();
     _descriptionController.dispose();
@@ -76,11 +87,20 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   void _next() {
     FocusScope.of(context).unfocus();
-    if (_step == 2 && _draft.imagePaths.isEmpty) {
-      _message('Bro hãy thêm ít nhất một ảnh cho món đồ nhé.');
+    if (_step == 3 && _draft.imagePaths.isEmpty) {
+      _message('Hãy thêm ít nhất một ảnh cho món đồ.');
       return;
     }
-    if (_step == 3) {
+    if (_step == 1) {
+      if (_draft.mode == ExchangeMode.swap && _draft.swapFor.isEmpty) {
+        _message('Nhập món bạn muốn đổi.');
+        return;
+      }
+      if (_draft.mode == ExchangeMode.borrow &&
+          (_draft.loanPeriod.isEmpty || _draft.returnTerms.isEmpty)) {
+        _message('Nhập thời hạn và điều kiện trả.');
+        return;
+      }
       final priceText = _priceController.text.replaceAll(RegExp(r'[^0-9]'), '');
       if (_titleController.text.trim().length < 5) {
         _message('Tiêu đề cần có ít nhất 5 ký tự.');
@@ -90,7 +110,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         _message('Mô tả thêm một chút để người mua hiểu món đồ nhé.');
         return;
       }
-      if (_draft.needsPrice && priceText.isEmpty) {
+      if (_draft.needsPrice && (int.tryParse(priceText) ?? 0) <= 0) {
         _message('Hãy nhập giá bán cho món đồ.');
         return;
       }
@@ -99,7 +119,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         ..description = _descriptionController.text.trim()
         ..price = _draft.needsPrice ? int.tryParse(priceText) : null;
     }
-    if (_step == 6 && _draft.availability.isEmpty) {
+    if (_step == 4 && _draft.availability.isEmpty) {
       _message('Hãy chọn ít nhất một khung giờ có thể gặp.');
       return;
     }
@@ -110,13 +130,28 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     Navigator.of(context).pop();
     final remaining = 5 - _draft.imagePaths.length;
     if (remaining <= 0) return;
+    if (remaining == 1) {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2160,
+        maxHeight: 2160,
+      );
+      if (mounted && file != null && _draft.imagePaths.length < 5) {
+        setState(() => _draft.imagePaths.add(file.path));
+      }
+      return;
+    }
     final images = await _picker.pickMultiImage(
       maxWidth: 2160,
       maxHeight: 2160,
       limit: remaining,
     );
     if (!mounted || images.isEmpty) return;
-    setState(() => _draft.imagePaths.addAll(images.map((file) => file.path)));
+    setState(
+      () => _draft.imagePaths.addAll(
+        images.take(remaining).map((file) => file.path),
+      ),
+    );
   }
 
   Future<void> _takePhoto() async {
@@ -196,13 +231,19 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         condition: _draft.condition,
         conditionLabel: _draft.conditionLabel,
         exchangeModes: [_draft.mode],
+        availability: _draft.availability.toList()..sort(),
+        swapFor: _draft.mode == ExchangeMode.swap ? _draft.swapFor : '',
+        loanPeriod: _draft.mode == ExchangeMode.borrow ? _draft.loanPeriod : '',
+        returnTerms: _draft.mode == ExchangeMode.borrow
+            ? _draft.returnTerms
+            : '',
         distanceKm: _draft.location == 'Thư viện trung tâm' ? .4 : .2,
         location: _draft.location,
         conditionDetail: conditionDetail,
       );
     }
     return Listing(
-      id: _draftListingId ??= 'user-${DateTime.now().microsecondsSinceEpoch}',
+      id: _draftListingId,
       title: _draft.title,
       description: _draft.description,
       imageUrls: List.unmodifiable(_draft.imagePaths),
@@ -211,10 +252,14 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       condition: _draft.condition,
       conditionLabel: _draft.conditionLabel,
       exchangeModes: [_draft.mode],
+      availability: _draft.availability.toList()..sort(),
+      swapFor: _draft.mode == ExchangeMode.swap ? _draft.swapFor : '',
+      loanPeriod: _draft.mode == ExchangeMode.borrow ? _draft.loanPeriod : '',
+      returnTerms: _draft.mode == ExchangeMode.borrow ? _draft.returnTerms : '',
       distanceKm: _draft.location == 'Thư viện trung tâm' ? .4 : .2,
       location: _draft.location,
       seller: widget.store.currentSeller,
-      createdAt: DateTime.now(),
+      createdAt: _createdAt ??= DateTime.now(),
       featured: true,
       conditionDetail: conditionDetail,
     );
@@ -222,14 +267,18 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   Future<void> _save() async {
     if (_saving) return;
+    _done = 0;
+    _upload = UploadTask((done, total) {
+      if (mounted) setState(() => _done = done);
+    });
     setState(() => _saving = true);
     final listing = _buildListing();
     try {
       final saved = _isEditing
-          ? await widget.store.updateListing(listing)
+          ? await widget.store.updateListing(listing, task: _upload)
                 ? widget.store.listingById(listing.id)
                 : null
-          : await widget.store.publishListing(listing);
+          : await widget.store.publishListing(listing, task: _upload);
       if (!mounted) return;
       if (saved == null) {
         _message('Chưa lưu được tin. Hãy đợi đồng bộ và thử lại.');
@@ -238,17 +287,33 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       setState(() => _publishedListing = saved);
     } on PhotoUploadException catch (error) {
       if (mounted) _message(error.message);
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        _message(
+          error.code == 'permission-denied'
+              ? 'Không thể lưu tin. Kiểm tra quyền sở hữu và thông tin đã nhập.'
+              : 'Chưa đồng bộ được tin. Kiểm tra kết nối và thử lại.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         _message('Chưa lưu được tin hoặc ảnh. Kiểm tra kết nối và thử lại.');
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _upload = null;
+          _retry = _publishedListing == null;
+          _saving = false;
+        });
+      }
     }
   }
 
   void _startAgain() {
-    _draftListingId = null;
+    _draftListingId = _newId();
+    _createdAt = null;
+    _retry = false;
     _draft.reset();
     _titleController.clear();
     _priceController.clear();
@@ -259,17 +324,29 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     });
   }
 
-  void _openMyListings() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => MyListingsScreen(store: widget.store),
-    ),
-  );
+  Future<void> _openMyListings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MyListingsScreen(store: widget.store),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     if (_publishedListing != null) {
+      final current = widget.store.listingById(_publishedListing!.id);
+      if (current == null) {
+        return Center(
+          child: FilledButton(
+            onPressed: _isEditing ? () => Navigator.pop(context) : _startAgain,
+            child: Text(_isEditing ? 'Quay lại' : 'Tạo tin mới'),
+          ),
+        );
+      }
       return PublishedListingView(
-        listing: _publishedListing!,
+        listing: current,
         store: widget.store,
         isEditing: _isEditing,
         onManage: _isEditing
@@ -278,22 +355,26 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         onCreateAnother: _startAgain,
       );
     }
-    if (_step == 7) {
-      return _PreviewView(
-        draft: _draft,
-        isEditing: _isEditing,
-        onBack: _back,
-        onPublish: _saving ? null : _save,
+    if (_step == 5) {
+      return PopScope(
+        canPop: !_saving,
+        child: _PreviewView(
+          draft: _draft,
+          isEditing: _isEditing,
+          onBack: _saving ? null : _back,
+          done: _done,
+          retry: _retry,
+          onCancel: () => _upload?.cancel(),
+          onPublish: _saving ? null : _save,
+        ),
       );
     }
     final titles = [
       _isEditing ? 'Chỉnh sửa tin' : 'Tạo tin đăng',
-      'Danh mục',
-      'Thêm hình ảnh',
       'Thông tin món đồ',
-      'Tình trạng món đồ',
-      'Vị trí nhận đồ',
-      'Thời gian giao nhận',
+      'Danh mục',
+      'Quản lý ảnh',
+      'Điểm nhận và giờ gặp',
     ];
     return SafeArea(
       bottom: false,
@@ -316,7 +397,15 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),
             child: FilledButton(
               onPressed: _next,
-              child: Text(_step == 6 ? 'Xem trước tin đăng' : 'Tiếp tục'),
+              child: Text(
+                const [
+                  'Nhập thông tin',
+                  'Chọn danh mục',
+                  'Thêm ảnh',
+                  'Chọn điểm nhận',
+                  'Xem trước tin đăng',
+                ][_step],
+              ),
             ),
           ),
         ],
@@ -329,30 +418,27 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       value: _draft.mode,
       onChanged: (value) => setState(() => _draft.mode = value),
     ),
-    1 => _CategoryStep(
+    2 => _CategoryStep(
       value: _draft.category,
       onChanged: (value) => setState(() => _draft.category = value),
     ),
-    2 => _PhotosStep(
+    3 => _PhotosStep(
       paths: _draft.imagePaths,
+      onMove: (a, b) => setState(() => _draft.movePhoto(a, b)),
       onAdd: _showImageSource,
       onRemove: (index) => setState(() => _draft.imagePaths.removeAt(index)),
     ),
-    3 => _DetailsStep(
+    1 => _DetailsStep(
+      draft: _draft,
+      onCondition: (value) => setState(() => _draft.condition = value),
       mode: _draft.mode,
       titleController: _titleController,
       priceController: _priceController,
       descriptionController: _descriptionController,
     ),
-    4 => _ConditionStep(
-      value: _draft.condition,
-      onChanged: (value) => setState(() => _draft.condition = value),
-    ),
-    5 => _LocationStep(
+    _ => _LocationStep(
       value: _draft.location,
       onChanged: (value) => setState(() => _draft.location = value),
-    ),
-    _ => _AvailabilityStep(
       selected: _draft.availability,
       onToggle: (slot) => setState(() {
         if (!_draft.availability.add(slot)) _draft.availability.remove(slot);
@@ -402,7 +488,7 @@ class _FlowHeader extends StatelessWidget {
             if (trailing != null) trailing! else const SizedBox(width: 40),
             const SizedBox(width: 6),
             Text(
-              '$step/7',
+              '$step/6',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
@@ -415,7 +501,7 @@ class _FlowHeader extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(99),
           child: LinearProgressIndicator(
-            value: step / 7,
+            value: step / 6,
             minHeight: 6,
             backgroundColor: AppColors.line,
             color: AppColors.blue,
@@ -648,11 +734,13 @@ class _CategoryStep extends StatelessWidget {
 class _PhotosStep extends StatelessWidget {
   const _PhotosStep({
     required this.paths,
+    required this.onMove,
     required this.onAdd,
     required this.onRemove,
   });
 
   final List<String> paths;
+  final void Function(int, int) onMove;
   final VoidCallback onAdd;
   final ValueChanged<int> onRemove;
 
@@ -663,7 +751,7 @@ class _PhotosStep extends StatelessWidget {
       Text('Thêm hình ảnh', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 5),
       const Text(
-        'Ảnh rõ giúp món đồ được quan tâm hơn',
+        'Tối đa 5 ảnh. Chạm vào ảnh nhỏ để đặt làm bìa.',
         style: TextStyle(fontSize: 12, color: AppColors.muted),
       ),
       const SizedBox(height: 20),
@@ -716,27 +804,67 @@ class _PhotosStep extends StatelessWidget {
                   ),
                 );
               }
-              return Stack(
-                children: [
-                  ProductPhoto(
-                    imageUrl: paths[index],
-                    width: 82,
-                    height: 82,
-                    borderRadius: 14,
-                  ),
-                  Positioned(
-                    top: 2,
-                    right: 2,
-                    child: _RemovePhoto(
-                      onTap: () => onRemove(index),
-                      compact: true,
+              return GestureDetector(
+                onTap: () => onMove(index, 0),
+                child: Stack(
+                  children: [
+                    ProductPhoto(
+                      imageUrl: paths[index],
+                      width: 82,
+                      height: 82,
+                      borderRadius: 14,
                     ),
-                  ),
-                ],
+                    Positioned(
+                      top: 2,
+                      right: 2,
+                      child: _RemovePhoto(
+                        onTap: () => onRemove(index),
+                        compact: true,
+                      ),
+                    ),
+                    if (index == 0)
+                      const Positioned(
+                        bottom: 0,
+                        left: 0,
+                        child: _Pill(label: 'Bìa', color: AppColors.forest),
+                      ),
+                  ],
+                ),
               );
             },
           ),
         ),
+      ],
+      if (paths.length > 1) ...[
+        const SizedBox(height: 12),
+        for (final (i, path) in paths.indexed)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: ProductPhoto(
+              imageUrl: path,
+              width: 44,
+              height: 44,
+              borderRadius: 10,
+            ),
+            title: Text(i == 0 ? 'Ảnh bìa' : 'Ảnh ${i + 1}'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Đưa lên',
+                  onPressed: i == 0 ? null : () => onMove(i, i - 1),
+                  icon: const Icon(Icons.arrow_upward),
+                ),
+                IconButton(
+                  tooltip: 'Đưa xuống',
+                  onPressed: i == paths.length - 1
+                      ? null
+                      : () => onMove(i, i + 1),
+                  icon: const Icon(Icons.arrow_downward),
+                ),
+              ],
+            ),
+          ),
       ],
       const SizedBox(height: 24),
       Text('Mẹo chụp ảnh tốt', style: Theme.of(context).textTheme.titleMedium),
@@ -879,7 +1007,11 @@ class _Tip extends StatelessWidget {
 }
 
 class _DetailsStep extends StatelessWidget {
+  final CreateListingDraft draft;
+  final ValueChanged<ItemCondition> onCondition;
   const _DetailsStep({
+    required this.draft,
+    required this.onCondition,
     required this.mode,
     required this.titleController,
     required this.priceController,
@@ -918,6 +1050,51 @@ class _DetailsStep extends StatelessWidget {
         ),
       ],
       const SizedBox(height: 18),
+      const _FieldLabel('TÌNH TRẠNG'),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final condition in ItemCondition.values)
+            ChoiceChip(
+              label: Text(
+                const [
+                  'Mới',
+                  'Như mới',
+                  'Tốt',
+                  'Đã qua sử dụng',
+                ][condition.index],
+              ),
+              selected: condition == draft.condition,
+              onSelected: (_) => onCondition(condition),
+            ),
+        ],
+      ),
+      if (mode == ExchangeMode.swap)
+        TextFormField(
+          initialValue: draft.swapFor,
+          maxLength: 100,
+          decoration: const InputDecoration(labelText: 'Món muốn đổi'),
+          onChanged: (v) => draft.swapFor = v.trim(),
+        ),
+      if (mode == ExchangeMode.borrow) ...[
+        TextFormField(
+          initialValue: draft.loanPeriod,
+          maxLength: 80,
+          decoration: const InputDecoration(
+            labelText: 'Thời hạn',
+            hintText: '3 ngày kể từ lúc nhận',
+          ),
+          onChanged: (v) => draft.loanPeriod = v.trim(),
+        ),
+        TextFormField(
+          initialValue: draft.returnTerms,
+          maxLength: 240,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'Điều kiện trả'),
+          onChanged: (v) => draft.returnTerms = v.trim(),
+        ),
+      ],
+      const SizedBox(height: 16),
       const _FieldLabel('MÔ TẢ'),
       TextField(
         controller: descriptionController,
@@ -973,61 +1150,15 @@ class _FieldLabel extends StatelessWidget {
   );
 }
 
-class _ConditionStep extends StatelessWidget {
-  const _ConditionStep({required this.value, required this.onChanged});
-
-  final ItemCondition value;
-  final ValueChanged<ItemCondition> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      (ItemCondition.newItem, 'Mới', 'Chưa qua sử dụng, còn nguyên vẹn'),
-      (
-        ItemCondition.likeNew,
-        'Như mới',
-        'Đã dùng rất ít, gần như không có dấu vết',
-      ),
-      (ItemCondition.good, 'Tốt', 'Hoạt động ổn định, có dấu hiệu sử dụng nhẹ'),
-      (
-        ItemCondition.used,
-        'Đã qua sử dụng',
-        'Có dấu vết rõ nhưng vẫn dùng tốt',
-      ),
-    ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
-      children: [
-        Text(
-          'Món đồ hiện thế nào?',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Chọn mức gần nhất với tình trạng thực tế.',
-          style: TextStyle(fontSize: 12, color: AppColors.muted),
-        ),
-        const SizedBox(height: 22),
-        ...items.map(
-          (item) => Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: _ChoiceCard(
-              selected: value == item.$1,
-              icon: Icons.verified_outlined,
-              title: item.$2,
-              subtitle: item.$3,
-              color: AppColors.green,
-              onTap: () => onChanged(item.$1),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _LocationStep extends StatelessWidget {
-  const _LocationStep({required this.value, required this.onChanged});
+  final Set<String> selected;
+  final ValueChanged<String> onToggle;
+  const _LocationStep({
+    required this.selected,
+    required this.onToggle,
+    required this.value,
+    required this.onChanged,
+  });
 
   final String value;
   final ValueChanged<String> onChanged;
@@ -1037,7 +1168,7 @@ class _LocationStep extends StatelessWidget {
     final items = [
       ('Thư viện trung tâm', 'Điểm gặp an toàn · 0,4 km'),
       ('Sảnh ký túc xá A', 'Có bảo vệ · 0,2 km'),
-      ('Vị trí tùy chỉnh', 'Chỉ hiển thị sau khi chấp nhận'),
+      ('Cổng chính', 'Gặp tại bảng thông báo của trường'),
     ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
@@ -1096,12 +1227,14 @@ class _LocationStep extends StatelessWidget {
             SizedBox(width: 9),
             Expanded(
               child: Text(
-                'Chỉ hiển thị khu vực gần đúng trên tin đăng',
+                'Điểm nhận và khung giờ sẽ hiển thị trên tin đăng',
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
               ),
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        _AvailabilityStep(selected: selected, onToggle: onToggle),
       ],
     );
   }
@@ -1153,8 +1286,8 @@ class _AvailabilityStep extends StatelessWidget {
       '14:00 – 16:00',
       '18:00 – 20:00',
     ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'Khi nào bạn có thể gặp?',
@@ -1166,55 +1299,11 @@ class _AvailabilityStep extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: AppColors.muted),
         ),
         const SizedBox(height: 24),
-        Text('Ngày có thể gặp', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(5, (index) {
-            final active = index == 2;
-            return Container(
-              width: 54,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(
-                color: active ? AppColors.blue : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: active ? AppColors.blue : AppColors.line,
-                ),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    ['T4', 'T5', 'T6', 'T7', 'CN'][index],
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: active ? Colors.white : AppColors.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '${5 + index}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: active ? Colors.white : AppColors.navy,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: 28),
-        Text(
-          'Khung giờ ngày 05/11',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 12),
         GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           crossAxisCount: 2,
-          childAspectRatio: 3.2,
+          mainAxisExtent: 48,
           crossAxisSpacing: 10,
           mainAxisSpacing: 10,
           children: slots.map((slot) {
@@ -1288,11 +1377,17 @@ class _PreviewView extends StatelessWidget {
     required this.isEditing,
     required this.onBack,
     required this.onPublish,
+    required this.onCancel,
+    required this.done,
+    required this.retry,
   });
 
   final CreateListingDraft draft;
   final bool isEditing;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
+  final VoidCallback onCancel;
+  final int done;
+  final bool retry;
   final VoidCallback? onPublish;
 
   String get _price {
@@ -1341,11 +1436,24 @@ class _PreviewView extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
             children: [
-              ProductPhoto(
-                imageUrl: draft.imagePaths.first,
-                width: double.infinity,
+              SizedBox(
                 height: 245,
-                borderRadius: 20,
+                child: PageView(
+                  children: [
+                    for (final path in draft.imagePaths)
+                      ProductPhoto(imageUrl: path, borderRadius: 20),
+                  ],
+                ),
+              ),
+              Text('${draft.imagePaths.length} ảnh · ${draft.category}'),
+              if (draft.mode == ExchangeMode.swap)
+                Text('Món muốn đổi · ${draft.swapFor}'),
+              if (draft.mode == ExchangeMode.borrow)
+                Text(
+                  'Thời hạn · ${draft.loanPeriod}\nĐiều kiện trả · ${draft.returnTerms}',
+                ),
+              Text(
+                'Giờ gặp · ${(draft.availability.toList()..sort()).join(", ")}',
               ),
               const SizedBox(height: 20),
               Text(
@@ -1425,6 +1533,20 @@ class _PreviewView extends StatelessWidget {
             ],
           ),
         ),
+        if (onPublish == null) ...[
+          LinearProgressIndicator(
+            value: done == draft.imagePaths.length
+                ? null
+                : done / draft.imagePaths.length,
+          ),
+          if (done < draft.imagePaths.length)
+            TextButton(
+              onPressed: onCancel,
+              child: Text(
+                'Đang xử lý ảnh ${done + 1}/${draft.imagePaths.length} · Hủy',
+              ),
+            ),
+        ],
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),
           child: FilledButton(
@@ -1432,7 +1554,11 @@ class _PreviewView extends StatelessWidget {
             onPressed: onPublish,
             child: Text(
               onPublish == null
-                  ? 'Đang lưu…'
+                  ? (done == draft.imagePaths.length
+                        ? 'Đang xác nhận…'
+                        : 'Đang tải ảnh…')
+                  : retry
+                  ? 'Thử lại'
                   : isEditing
                   ? 'Lưu thay đổi'
                   : 'Đăng tin ngay',
@@ -1523,7 +1649,7 @@ class PublishedListingView extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  isEditing
+                  isEditing || listing.status != ListingStatus.active
                       ? 'Đã cập nhật tin đăng!'
                       : 'Tin đăng đã được xuất bản!',
                   textAlign: TextAlign.center,
@@ -1531,9 +1657,9 @@ class PublishedListingView extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  isEditing
+                  isEditing || listing.status != ListingStatus.active
                       ? '${listing.title} đã được lưu với thông tin mới.'
-                      : '${listing.title} đã xuất hiện trong cộng đồng Đại học ABC và sẵn sàng nhận đề nghị.',
+                      : '${listing.title} đã xuất hiện trên bảng tin ReLoop và sẵn sàng nhận đề nghị.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 12,
