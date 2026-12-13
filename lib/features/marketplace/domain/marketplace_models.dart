@@ -63,6 +63,7 @@ class Listing {
     required this.createdAt,
     required this.conditionDetail,
     this.cardColor,
+    this.hold,
     this.swapFor = '',
     this.loanPeriod = '',
     this.returnTerms = '',
@@ -76,7 +77,7 @@ class Listing {
   final String title;
   final String description;
   final List<String> imageUrls;
-  final String? cardColor;
+  final String? cardColor, hold;
   final int? price;
   final String category;
   final ItemCondition condition;
@@ -127,6 +128,7 @@ class Listing {
   }) => Listing(
     id: id,
     title: title ?? this.title,
+    hold: hold,
     description: description ?? this.description,
     imageUrls: imageUrls ?? this.imageUrls,
     cardColor:

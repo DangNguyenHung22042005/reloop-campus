@@ -1,3 +1,7 @@
+import '../../deals/deal_screens.dart';
+import '../../deals/deal_repository.dart';
+import '../application/cloud_messaging_store.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -244,6 +248,41 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       ),
                     ),
                   ),
+                ),
+              if (chat is CloudMessagingStore &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0)
+                Wrap(
+                  children: [
+                    if (listing != null &&
+                        listing.seller.id != chat.currentUserId &&
+                        listing.published &&
+                        !conversation.isBlocked)
+                      TextButton(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ProposalForm(
+                              repo: DealRepository(chat.currentUserId),
+                              item: listing,
+                            ),
+                          ),
+                        ),
+                        child: const Text('Gửi đề nghị'),
+                      ),
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => DealHistory(
+                            repo: DealRepository(chat.currentUserId),
+                            listing: conversation.listingId,
+                            peer: conversation.participant.id,
+                          ),
+                        ),
+                      ),
+                      child: const Text('Xem giao dịch'),
+                    ),
+                  ],
                 ),
               Expanded(
                 child: messages.isEmpty

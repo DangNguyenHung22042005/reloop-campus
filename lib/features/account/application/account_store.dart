@@ -65,6 +65,7 @@ class AccountStore extends ChangeNotifier {
   SharedPreferences? _prefs;
   String _key = 'demo-ui';
   String? _uid;
+  String? get uid => _uid;
   AccountProfileRepository? _profileRepository;
   Object? _profileSyncError;
   AccountDocuments? _documents;

@@ -180,6 +180,113 @@ async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
   console.log('PASS report queue, privacy, privileged review limited to emulator');
 }
 
+async function verifyDeals(seller,b,c,template,track=()=>{}) {
+ const random=()=>require('node:crypto').randomBytes(10).toString('hex');
+ const str=stringValue=>({stringValue}),num=v=>({integerValue:String(v)}),time=hours=>({timestampValue:new Date(Date.now()+hours*3600000).toISOString()});
+ const read=async(path,u)=> (await (await readDocument(path,u)).json()).fields;
+ const listing='user-'+require('node:crypto').randomBytes(16).toString('hex');
+ const item='users/'+seller.uid+'/ownedListings/'+listing;
+ track(item);
+ const seed=structuredClone(template);
+ seed.update.name=documents+'/'+item;
+ const fields=seed.update.fields;
+ async function publish(mode){
+  fields.exchangeModes.arrayValue.values=[str(mode)];
+  fields.price=mode==='sell'?num(100000):{nullValue:null};
+  fields.loanPeriod=str('7 ngày');fields.returnTerms=str('Trả nguyên vẹn');fields.swapFor=str('Sách');
+  await commit(seller,seed);
+ }
+ async function start(u,mode){
+  const id=random(),d={id,u};
+  const data=await read(item,u);
+  d.data={listing:str(listing),title:data.title,image:data.coverUrl,version:data.updatedAt,mode:str(mode),
+    members:{arrayValue:{values:[str(u.uid),str(seller.uid)]}},payment:str(mode==='sell'?'cash':'none'),
+    price:mode==='sell'?num(90000):num(0),note:str('Sách'),due:mode==='borrow'?time(72):{nullValue:null},place:str(''),meeting:{nullValue:null}};
+  await act(d,u,'offered');
+  return d;
+ }
+ async function act(d,u,state,extra={},expected=200,omitLock=false){
+  const rev=Number(d.data.rev?.integerValue||0)+1;
+  const data={...d.data,...extra,state:str(state),actor:str(u.uid),event:str(random()),rev:num(rev)};
+  const writes=['deals/'+d.id,'deals/'+d.id+'/events/'+data.event.stringValue].map(path=>{
+    track(path);const w=writeDocument(path,{},['at']);w.update.fields=data;return w;
+  });
+  if(!omitLock&&['accepted','completed','returned','cancelled'].includes(state)){
+    const lock=state==='accepted',sold=state==='completed';
+    const w=writeDocument(item,{status:lock?'hidden':sold?'sold':'active'},['updatedAt']);
+    if(lock)w.update.fields.hold=str(d.id);
+    w.update.fields.published={booleanValue:!lock&&!sold};
+    w.updateMask={fieldPaths:['hold','published','status']};
+    writes.push(w);
+  }
+  const r=await fetch(firestore+':commit',postJson({writes},u.firestore));
+  if(expected!==0)assert.equal(r.status,expected,modeLabel(d)+' '+state+' '+(await r.text()));
+  if(r.ok)d.data=data;
+  return r.status;
+ }
+ function modeLabel(d){return d.data.mode.stringValue;}
+ const schedule=()=>({place:str('Thư viện'),meeting:time(2)});
+ await publish('sell');
+ const x=await start(b,'sell'),y=await start(c,'sell');
+ await readDocument('deals/'+x.id,c,403);
+ await act(x,b,'accepted',{},403);
+ await act(x,seller,'accepted',{},403,true);
+ const results=await Promise.all([act(x,seller,'accepted',{},0),act(y,seller,'accepted',{},0)]);
+ assert.deepEqual(results.sort(),[200,403]);
+ const winner=x.data.state.stringValue==='accepted'?x:y;
+ await commit(seller,seed,403);
+ await act(winner,winner.u,'proposed',schedule());
+ await act(winner,winner.u,'scheduled',{},403);
+ await act(winner,seller,'scheduled');
+ await act(winner,seller,'proposed',{...schedule(),place:str('KTX')});
+ await act(winner,winner.u,'scheduled');
+ await act(winner,winner.u,'cancelled');
+ assert.equal((await read(item,seller)).published.booleanValue,true);
+ await act(winner,seller,'accepted',{},403);
+ const z=await start(b,'sell');
+ await act(z,seller,'counter',{price:num(95000)});
+ await act(z,seller,'accepted',{},403);
+ await act(z,b,'accepted');
+ await act(z,b,'proposed',schedule());
+ await act(z,seller,'scheduled');
+ await act(z,b,'completed',{},403);
+ await act(z,seller,'handed');
+ const stale=structuredClone(z);
+ await act(z,b,'completed');
+ await act(stale,b,'completed',{},403);
+ assert.equal((await read(item,seller)).status.stringValue,'sold');
+ for(const who of [b,seller]){
+  const doc=await read('deals/'+z.id,who);
+  assert.equal(doc.state.stringValue,'completed');
+  const history=await request(firestore+'/deals/'+z.id+':runQuery',postJson({structuredQuery:{from:[{collectionId:'events'}],orderBy:[{field:{fieldPath:'rev'},direction:'ASCENDING'}]}},who.firestore));
+  const events=(await history.json()).filter(r=>r.document);
+  assert.deepEqual(events.map(r=>r.document.fields.state.stringValue),['offered','counter','accepted','proposed','scheduled','handed','completed']);
+ }
+ await readDocument('deals/'+z.id+'/events/'+z.data.event.stringValue,c,403);
+ await commit(b,{delete:documents+'/deals/'+z.id+'/events/'+z.data.event.stringValue},403);
+ console.log('PASS concurrent holds, reschedule/cancel, counter, cash, duplicate confirmation, private immutable history');
+ for(const mode of ['borrow','giveAway','swap']){
+  await publish(mode);
+  const d=await start(b,mode);
+  if(mode==='giveAway')await act(d,seller,'counter',{price:num(10)},403);
+  if(mode==='swap')await act(d,seller,'counter',{note:str('Ghế')});
+  await act(d,mode==='swap'?b:seller,'accepted');
+  if(mode==='borrow')await act(d,b,'proposed',{...schedule(),meeting:time(96)},403);
+  await act(d,b,'proposed',schedule());
+  await act(d,seller,'scheduled');
+  await act(d,seller,'handed');
+  if(mode==='borrow'){
+    await act(d,b,'borrowed');await act(d,b,'returning');await act(d,b,'returned',{},403);await act(d,seller,'returned');
+    assert.equal((await read(item,seller)).published.booleanValue,true);
+  }else await act(d,b,'completed');
+ }
+ await publish('sell');
+ const rejected=await start(b,'sell');
+ await act(rejected,seller,'rejected');
+ await act(rejected,seller,'accepted',{},403);
+ console.log('PASS loan due/return, free gift, swap, rejection');
+}
+
 async function main() {
   const owner = await createGuest();
   const other = await createGuest();
@@ -339,6 +446,7 @@ async function main() {
   assert.equal((await feed()).length,1);
   await readDocument(listingPath, other);
   await verifyChat(recovered,other,await createGuest(),listingPath.split('/').pop());
+  await verifyDeals(recovered,other,await createGuest(),ownedListing);
   const buyerEmail = 'buyer-'+other.uid.toLowerCase()+'@example.com';
   const buyer = await authAccount('update',{idToken:other.token,email:buyerEmail,password});
   const favorite = 'users/'+buyer.uid+'/savedListings/'+listingPath.split('/').pop();

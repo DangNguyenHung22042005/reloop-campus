@@ -1,3 +1,6 @@
+import '../deals/deal_repository.dart';
+import '../deals/deal_screens.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -28,6 +31,45 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
+  late final deals = DealRepository(widget.uid);
+  StreamSubscription<List<Deal>>? _updates;
+  final _versions = <String, int>{};
+  bool _started = false;
+  void _changed(List<Deal> rows) {
+    if (!mounted) return;
+    final account = AccountStore.instance;
+    Deal? latest;
+    for (final d in rows) {
+      if (_started && _versions[d.id] != d.rev && d.actor != widget.uid) {
+        final enabled =
+            d.state.pending ||
+                d.state == DealState.rejected ||
+                d.state == DealState.accepted
+            ? account.extraNotifications['offers'] ?? true
+            : d.state.success
+            ? account.extraNotifications['completed'] ?? true
+            : account.reminders;
+        if (enabled) latest ??= d;
+      }
+      _versions[d.id] = d.rev;
+    }
+    _started = true;
+    final change = latest;
+    if (change == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${change.title} · ${change.state.label}'),
+          action: SnackBarAction(
+            label: 'Xem',
+            onPressed: () {
+              if (mounted) openDeal(context, deals, change.id);
+            },
+          ),
+        ),
+      );
+  }
 
   Seller _currentSeller() {
     final profile = AccountStore.instance.publicProfile;
@@ -87,8 +129,16 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    _updates = deals.inbox().listen(
+      _changed,
+      onError: (Object error) => debugPrint("Deal updates: $error"),
+    );
     _messagingStore.notices.addListener(_showNotice);
-    unawaited(_marketplaceStore.sync());
+    unawaited(
+      _marketplaceStore.sync().then((_) {
+        if (mounted) _marketplaceStore.followOwnedListings();
+      }),
+    );
   }
 
   void _showNotice() {
@@ -113,6 +163,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _updates?.cancel();
     _messagingStore.notices.removeListener(_showNotice);
     _marketplaceStore.dispose();
     _messagingStore.dispose();

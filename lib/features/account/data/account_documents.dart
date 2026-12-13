@@ -8,6 +8,12 @@ class AccountDocuments {
 
   final DocumentReference<Map<String, dynamic>> _user;
 
+  Stream<List<Map<String, dynamic>>> watchMine() => _user
+      .collection('ownedListings')
+      .snapshots(includeMetadataChanges: true)
+      .where((s) => !s.metadata.hasPendingWrites && !s.metadata.isFromCache)
+      .map((s) => s.docs.map((d) => {...d.data(), 'id': d.id}).toList());
+
   Stream<List<Map<String, dynamic>>> watchPublished(int limit) => _user
       .firestore
       .collectionGroup('ownedListings')

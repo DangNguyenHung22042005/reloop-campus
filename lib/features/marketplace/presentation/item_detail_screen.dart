@@ -1,6 +1,7 @@
 import '../../account/presentation/account_screens.dart';
 import '../../account/application/account_store.dart';
-import '../../account/presentation/appointment_screens.dart';
+import '../../deals/deal_screens.dart';
+import '../../deals/deal_repository.dart';
 
 import 'package:flutter/material.dart';
 
@@ -427,12 +428,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: V2Button(
-                  label: 'Đặt lịch',
+                  label: 'Đề nghị',
                   icon: Icons.calendar_today_outlined,
                   color: AppColors.cream,
                   onPressed: () => openAccountPage(
                     context,
-                    CheckoutScreen(listing: listing),
+                    ProposalForm(
+                      repo: DealRepository(widget.store.currentSeller.id),
+                      item: listing,
+                    ),
                   ),
                 ),
               ),

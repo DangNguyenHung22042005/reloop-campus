@@ -48,7 +48,7 @@ async function main() {
   } while(cursor);
   async function candidates() {
     const docs=[];
-    for (const name of ['ownedListings','appointments','users','publicProfiles']) {
+    for (const name of ['ownedListings','deals','appointments','users','publicProfiles']) {
       const snapshot = await db.collectionGroup(name).get();
       snapshot.forEach(d=>docs.push(d.data()));
     }

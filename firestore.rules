@@ -41,11 +41,12 @@ service cloud.firestore {
     allow read: if owns(uid);
     allow create: if owns(uid) && listingId.matches('user-[a-f0-9]{32}')
       && validOwnedListing(uid, request.resource.data);
-    allow update: if owns(uid) && resource.data.status != 'deleted'
+    allow update: if (owns(uid) && !('hold' in resource.data) && resource.data.status != 'deleted'
       && request.resource.data.createdAt == resource.data.createdAt
       && (request.resource.data.status == 'deleted'
         ? tombstone(uid, request.resource.data)
-        : validOwnedListing(uid, request.resource.data));
+        : validOwnedListing(uid, request.resource.data)))
+      || (request.auth != null && reserveChange(uid,listingId));
     function tombstone(owner, data) {
       return data.keys().hasOnly(['ownerId','published','status','deletedAt','createdAt','title','price'])
         && data.ownerId == owner && data.published == false && data.deletedAt == request.time
@@ -248,6 +249,95 @@ service cloud.firestore {
     allow update: if validAlert(request.resource.data)
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','at'])
       && resource.data.status == 'scheduled' && request.resource.data.status != 'scheduled';
+  }
+  // Deal revisions and immutable receipts are committed together.
+  function dealPath(id) {
+    return /databases/$(database)/documents/deals/$(id);
+  }
+  function itemPath(d) {
+    return /databases/$(database)/documents/users/$(d.members[1])/ownedListings/$(d.listing);
+  }
+  function reserveChange(uid, listingId) {
+    let before = resource.data;
+    let after = request.resource.data;
+    let locking = !('hold' in before);
+    let key = locking ? after.hold : before.hold;
+    let deal = getAfter(dealPath(key)).data;
+    return member(deal) && deal.members[1] == uid && deal.listing == listingId
+      && deal.actor == request.auth.uid && deal.at == request.time
+      && after.diff(before).affectedKeys().hasOnly(['hold','published','status','updatedAt'])
+      && after.updatedAt == request.time
+      && (locking
+        ? before.published && deal.state == 'accepted' && after.status == 'hidden' && after.published == false
+        : !('hold' in after) && (deal.state == 'completed'
+          ? after.status == 'sold' && after.published == false
+          : deal.state in ['cancelled','returned'] && after.status == 'active' && after.published == true));
+  }
+  match /deals/{id} {
+    function recorded(d) {
+      let path = /databases/$(database)/documents/deals/$(id)/events/$(d.event);
+      return d.event.matches('[a-zA-Z0-9]{20}') && owns(d.actor) && d.at == request.time
+        && !exists(path) && getAfter(path).data == d;
+    }
+    function terms(d) {
+      return d.price is int && d.note is string && d.note.size() <= 240
+        && (d.mode == 'sell' ? d.price is int && d.price > 0 && d.price <= 999999999999 && d.payment == 'cash'
+          : d.price == 0 && d.payment == 'none')
+        && (d.mode != 'swap' || d.note.size() > 0)
+        && (d.mode == 'borrow' ? d.due is timestamp && d.due > request.time : d.due == null);
+    }
+    function available(d) {
+      let item = get(itemPath(d)).data;
+      return item.published && !('hold' in item) && item.updatedAt == d.version
+        && item.exchangeModes[0] == d.mode && item.title == d.title && item.coverUrl == d.image
+        && unblocked(d.members[0],d.members[1]);
+    }
+    function initial(d) {
+      return d.keys().hasOnly(['members','listing','mode','price','payment','note','due','title','image','version','state','actor','at','event','rev','place','meeting'])
+        && d.members is list && d.members.size() == 2 && owns(d.members[0])
+        && d.members[1] != d.actor && d.members[1].matches('[a-zA-Z0-9-]{1,128}')
+        && d.listing.matches('user-[a-f0-9]{32}') && d.state == 'offered'
+        && d.rev is int && d.rev == 1 && d.meeting == null && d.place == ''
+        && d.mode in ['sell','swap','borrow','giveAway'] && terms(d) && available(d) && recorded(d);
+    }
+    function negotiation(o,d,changes) {
+      return o.actor != d.actor && available(d) && terms(d)
+        && (d.state == 'counter' && d.mode != 'giveAway'
+          && changes.hasOnly(['state','actor','at','event','rev','price','note','due'])
+          && changes.hasAny(['price','note','due'])
+          || d.state == 'accepted' && changes.hasOnly(['state','actor','at','event','rev'])
+            && getAfter(itemPath(d)).data.hold == id);
+    }
+    function reserved(o,d) {
+      return (d.state == 'scheduled' && o.state == 'proposed' && o.actor != d.actor && d.meeting > request.time)
+        || (d.state == 'handed' && o.state == 'scheduled' && owns(d.members[1]))
+        || (o.state == 'handed' && owns(d.members[0]) && d.state == (d.mode == 'borrow' ? 'borrowed' : 'completed'))
+        || (o.state == 'borrowed' && owns(d.members[0]) && d.state == 'returning')
+        || (o.state == 'returning' && owns(d.members[1]) && d.state == 'returned')
+        || (o.state in ['accepted','scheduled','proposed'] && d.state == 'cancelled');
+    }
+    function transition(o,d) {
+      let changes = d.diff(o).affectedKeys();
+      let simple = changes.hasOnly(['state','actor','at','event','rev']);
+      return d.rev is int && d.rev == o.rev + 1 && recorded(d)
+        && (o.state in ['offered','counter']
+          ? (simple && d.state == (o.actor == d.actor ? 'withdrawn' : 'rejected')) || negotiation(o,d,changes)
+          : get(itemPath(o)).data.hold == id
+          && (d.state == 'proposed' && o.state in ['accepted','scheduled','proposed']
+            && changes.hasOnly(['state','actor','at','event','rev','place','meeting'])
+            && changes.hasAny(['place','meeting']) && d.place is string && d.place.size() > 0 && d.place.size() <= 150
+            && d.meeting is timestamp && d.meeting > request.time && (d.mode != 'borrow' || d.meeting < d.due)
+            || simple && reserved(o,d)
+              && (!(d.state in ['completed','cancelled','returned']) || !('hold' in getAfter(itemPath(o)).data))));
+    }
+    allow read: if member(resource.data);
+    allow create: if initial(request.resource.data);
+    allow update: if member(resource.data) && transition(resource.data,request.resource.data);
+    match /events/{event} {
+      allow read: if member(get(dealPath(id)).data);
+      allow create: if owns(request.resource.data.actor) && request.resource.data.at == request.time
+        && request.resource.data.event == event && getAfter(dealPath(id)).data == request.resource.data;
+    }
   }
   match /moderators/{uid} {
     allow get: if owns(uid);

@@ -187,6 +187,28 @@ class MarketplaceStore extends ChangeNotifier {
   ListingSort get sort => _sort;
   Seller get currentSeller => _seller();
 
+  StreamSubscription<List<Listing>>? _mine;
+  void followOwnedListings() {
+    _mine?.cancel();
+    _mine = _owned
+        ?.mine(currentSeller)
+        .listen(
+          (items) {
+            if (_disposed) return;
+            _listings.removeWhere((item) => item.seller.id == currentSeller.id);
+            _listings.addAll(items);
+            _sortFeed();
+            notifyListeners();
+          },
+          onError: (Object e) {
+            if (!_disposed) {
+              syncFailed = true;
+              notifyListeners();
+            }
+          },
+        );
+  }
+
   Future<void> sync() async {
     final documents = _documents;
     if (documents == null ||
@@ -221,6 +243,7 @@ class MarketplaceStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _mine?.cancel();
     _feed?.cancel();
     super.dispose();
   }

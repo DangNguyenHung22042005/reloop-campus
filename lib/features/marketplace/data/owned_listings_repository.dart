@@ -28,6 +28,13 @@ class OwnedListingsRepository {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
+  Stream<List<Listing>> mine(Seller seller) => documents.watchMine().map(
+    (rows) => rows
+        .where((r) => r['status'] != 'deleted')
+        .map((r) => _decode(r, seller))
+        .toList(),
+  );
+
   Stream<({List<Listing> items, bool more})> watchOthers(int limit) =>
       documents.watchPublished(limit + 1).asyncMap((rows) async {
         final sellers = <String, Future<Seller>>{};
@@ -72,6 +79,7 @@ class OwnedListingsRepository {
     return Listing(
       id: data['id'] as String,
       cardColor: CoverTone.parse(data['cardColor'] as String?)?.hex,
+      hold: data['hold'] as String?,
       published: data['published'] == true,
       swapFor: data['swapFor'] as String? ?? '',
       loanPeriod: data['loanPeriod'] as String? ?? '',
