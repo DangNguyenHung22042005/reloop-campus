@@ -11,7 +11,7 @@ Widget _load<T>(Stream<T> stream, Widget Function(T) render) =>
             'Chưa tải được dữ liệu. Kiểm tra kết nối và mở lại màn hình.',
           );
         }
-        if (!s.hasData) return const LinearProgressIndicator();
+        if (!s.hasData) return const LoadingSurface(height: 88);
         return render(s.data as T);
       },
     );
@@ -209,7 +209,7 @@ class _FeedbackFormState extends State<FeedbackForm> {
           decoration: InputDecoration(
             labelText: issue ? 'Ghi chú sự cố' : 'Nhận xét riêng',
             filled: true,
-            fillColor: AppColors.mint,
+            fillColor: context.panel(AppColors.mint),
           ),
         ),
       ],
@@ -434,15 +434,17 @@ class _GreenJourneyState extends State<GreenJourney> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.mint,
+                    color: context.panel(AppColors.mint),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'SỐ MÓN THEO TUẦN',
-                        style: V2Typography.eyebrow,
+                        style: V2Typography.eyebrow.copyWith(
+                          color: context.palette.onSurface,
+                        ),
                       ),
                       for (int i = 0; i < weeks.length; i++)
                         Padding(
@@ -457,8 +459,8 @@ class _GreenJourneyState extends State<GreenJourney> {
                                       : weeks[i] / current.length,
                                   minHeight: 12,
                                   borderRadius: BorderRadius.circular(10),
-                                  backgroundColor: AppColors.paper,
-                                  color: AppColors.forest,
+                                  backgroundColor: context.palette.surface,
+                                  color: context.palette.primary,
                                 ),
                               ),
                               Text('   ${weeks[i]}'),
@@ -520,9 +522,14 @@ class _GreenJourneyState extends State<GreenJourney> {
                   icon: Icons.calendar_month,
                   tap: () => _go(context, GreenJourney(repo, monthly: true)),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Text('HUY HIỆU BỀN VỮNG', style: V2Typography.eyebrow),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    'HUY HIỆU BỀN VỮNG',
+                    style: V2Typography.eyebrow.copyWith(
+                      color: context.palette.primary,
+                    ),
+                  ),
                 ),
                 for (final b in Impact.badges.entries)
                   _Tile(

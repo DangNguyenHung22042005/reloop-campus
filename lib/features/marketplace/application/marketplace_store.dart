@@ -30,7 +30,7 @@ class MarketplaceStore extends ChangeNotifier {
   final Seller Function() _seller;
   final AccountDocuments? _documents;
   final OwnedListingsRepository? _owned;
-  final _pendingSavedIds = <String>{};
+  final _pendingSavedIds = <String, Completer<bool>>{};
   final _pendingListings = <String>{};
   bool _disposed = false;
   bool syncFailed = false;
@@ -309,32 +309,67 @@ class MarketplaceStore extends ChangeNotifier {
 
   bool isSaved(String listingId) => _savedIds.contains(listingId);
 
-  Future<bool> toggleSaved(String listingId) async {
-    if (loading || _disposed) return false;
-    if (!_pendingSavedIds.add(listingId)) return true;
-    final wasSaved = isSaved(listingId);
-    try {
-      if (!wasSaved && !_visibleById.containsKey(listingId)) return false;
-      if (wasSaved) {
-        await _documents?.delete('savedListings', listingId);
-        _savedIds.remove(listingId);
-      } else {
-        await _documents?.write('savedListings', listingId, {
-          'savedAt': FieldValue.serverTimestamp(),
-        });
-        final previous = _savedIds.toList();
-        _savedIds
-          ..clear()
-          ..add(listingId)
-          ..addAll(previous);
-      }
-      if (!_disposed) notifyListeners();
-      return true;
-    } catch (_) {
-      return false;
-    } finally {
-      _pendingSavedIds.remove(listingId);
+  void _setSaved(String id, bool saved) {
+    if (saved) {
+      final previous = _savedIds.toList();
+      _savedIds
+        ..clear()
+        ..add(id)
+        ..addAll(previous);
+    } else {
+      _savedIds.remove(id);
     }
+    if (!_disposed) notifyListeners();
+  }
+
+  // Update the icon immediately. A single writer per listing follows the last tap.
+  Future<bool> toggleSaved(String id) {
+    final before = isSaved(id);
+    if (loading || _disposed || (!before && !_visibleById.containsKey(id))) {
+      return Future.value(false);
+    }
+    final active = _pendingSavedIds[id];
+    if (active != null) {
+      _setSaved(id, !before);
+      return active.future;
+    }
+    final done = Completer<bool>();
+    _pendingSavedIds[id] = done;
+    _setSaved(id, !before);
+    unawaited(_flushSaved(id, before, done));
+    return done.future;
+  }
+
+  Future<void> _flushSaved(
+    String id,
+    bool confirmed,
+    Completer<bool> done,
+  ) async {
+    try {
+      while (confirmed != isSaved(id)) {
+        final desired = isSaved(id);
+        try {
+          if (desired) {
+            await _documents?.write('savedListings', id, {
+              'savedAt': FieldValue.serverTimestamp(),
+            });
+          } else {
+            await _documents?.delete('savedListings', id);
+          }
+        } on TimeoutException {
+          // Firestore can still commit a timed-out write. Queue the newer intent.
+          if (isSaved(id) == desired) rethrow;
+        }
+        confirmed = desired;
+      }
+      done.complete(true);
+    } catch (_) {
+      _pendingSavedIds.remove(id);
+      _setSaved(id, confirmed);
+      done.complete(false);
+      return;
+    }
+    _pendingSavedIds.remove(id);
   }
 
   void setQuery(String value, {bool addToHistory = false}) {

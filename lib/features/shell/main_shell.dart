@@ -177,45 +177,54 @@ class _MainShellState extends State<MainShell> {
       index: _currentIndex,
       children: [
         for (final (index, page) in _pages.indexed)
-          HeroMode(enabled: index == _currentIndex, child: page),
+          HeroMode(
+            enabled:
+                index == _currentIndex &&
+                !MediaQuery.disableAnimationsOf(context),
+            child: TickerMode(enabled: index == _currentIndex, child: page),
+          ),
       ],
     ),
-    bottomNavigationBar: ColoredBox(
-      color: AppColors.forest,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(5, 5, 5, 5),
-          child: Row(
-            children: [
-              for (final (index, (icon, label)) in const [
-                (Icons.home_outlined, 'Khám phá'),
-                (Icons.search_rounded, 'Tìm kiếm'),
-                (Icons.add_rounded, 'Tạo tin'),
-                (Icons.chat_bubble_outline_rounded, 'Trò chuyện'),
-                (Icons.person_outline_rounded, 'Hồ sơ'),
-              ].indexed)
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: _messagingStore,
-                    builder: (context, _) => CampusTab(
-                      count: index == 3 ? _messagingStore.alerts.length : 0,
-                      icon: icon,
-                      label: label,
-                      selected: index == _currentIndex,
-                      create: index == 2,
-                      onTap: () {
-                        FocusManager.instance.primaryFocus?.unfocus();
-                        setState(() => _currentIndex = index);
-                      },
-                    ),
-                  ),
+    bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+        ? null
+        : ColoredBox(
+            color: AppColors.forest,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(5, 5, 5, 5),
+                child: Row(
+                  children: [
+                    for (final (index, (icon, label)) in const [
+                      (Icons.home_outlined, 'Khám phá'),
+                      (Icons.search_rounded, 'Tìm kiếm'),
+                      (Icons.add_rounded, 'Tạo tin'),
+                      (Icons.chat_bubble_outline_rounded, 'Trò chuyện'),
+                      (Icons.person_outline_rounded, 'Hồ sơ'),
+                    ].indexed)
+                      Expanded(
+                        child: ListenableBuilder(
+                          listenable: _messagingStore,
+                          builder: (context, _) => CampusTab(
+                            count: index == 3
+                                ? _messagingStore.alerts.length
+                                : 0,
+                            icon: icon,
+                            label: label,
+                            selected: index == _currentIndex,
+                            create: index == 2,
+                            onTap: () {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              setState(() => _currentIndex = index);
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
-        ),
-      ),
-    ),
   );
 }
 

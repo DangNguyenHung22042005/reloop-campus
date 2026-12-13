@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -61,7 +63,7 @@ class ConditionDetailsScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.palette.surface,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -88,15 +90,15 @@ class ConditionDetailsScreen extends StatelessWidget {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.greenSoft,
+                            color: context.panel(AppColors.greenSoft),
                             borderRadius: BorderRadius.circular(99),
                           ),
                           child: Text(
                             listing.conditionLabel,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.green,
+                              color: context.positive,
                             ),
                           ),
                         ),
@@ -120,7 +122,7 @@ class ConditionDetailsScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.greenSoft,
+                color: context.panel(AppColors.greenSoft),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -145,16 +147,19 @@ class ConditionDetailsScreen extends StatelessWidget {
                       children: [
                         Text(
                           '${listing.conditionLabel} · ${detail.score}/5',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.green,
+                            color: context.positive,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           listing.description,
-                          style: TextStyle(fontSize: 11, color: AppColors.text),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: context.palette.onSurface,
+                          ),
                         ),
                       ],
                     ),
@@ -191,10 +196,10 @@ class ConditionDetailsScreen extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.amberSoft,
+                  color: context.panel(AppColors.amberSoft),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(Icons.photo_camera_outlined, color: AppColors.amber),
                     SizedBox(width: 12),
@@ -214,7 +219,7 @@ class ConditionDetailsScreen extends StatelessWidget {
                             'Xem ảnh lớn để kiểm tra tình trạng',
                             style: TextStyle(
                               fontSize: 10,
-                              color: AppColors.muted,
+                              color: context.palette.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -252,23 +257,21 @@ class _ConditionRow extends StatelessWidget {
           Container(
             width: 22,
             height: 22,
-            decoration: const BoxDecoration(
-              color: AppColors.greenSoft,
+            decoration: BoxDecoration(
+              color: context.panel(AppColors.greenSoft),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.check_rounded,
-              size: 15,
-              color: AppColors.green,
-            ),
+            child: Icon(Icons.check_rounded, size: 15, color: context.positive),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Container(
               padding: const EdgeInsets.only(bottom: 12),
               decoration: showDivider
-                  ? const BoxDecoration(
-                      border: Border(bottom: BorderSide(color: AppColors.line)),
+                  ? BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: context.borderTone),
+                      ),
                     )
                   : null,
               child: Column(
@@ -284,9 +287,9 @@ class _ConditionRow extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: AppColors.muted,
+                      color: context.palette.onSurfaceVariant,
                     ),
                   ),
                 ],

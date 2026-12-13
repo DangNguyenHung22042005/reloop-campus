@@ -1,3 +1,5 @@
+import '../../../core/theme/appearance.dart';
+import '../../../core/widgets/loading_surface.dart';
 import '../../deals/community.dart';
 import '../../safety/presentation/moderation_screen.dart';
 import '../../messaging/application/cloud_messaging_store.dart';
@@ -81,7 +83,7 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final account = AccountStore.instance;
     return ColoredBox(
-      color: AppColors.lavenderPaper,
+      color: context.panel(AppColors.lavenderPaper),
       child: SafeArea(
         bottom: false,
         child: AnimatedBuilder(
@@ -89,11 +91,19 @@ class ProfileScreen extends StatelessWidget {
           builder: (context, _) => ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
-              const V2Heading(title: 'Hồ sơ', eyebrow: 'RELOOP / GÓC CỦA BẠN'),
+              V2Heading(
+                title: 'Hồ sơ',
+                eyebrow: 'RELOOP / GÓC CỦA BẠN',
+                trailing: IconButton(
+                  tooltip: 'Cài đặt giao diện',
+                  onPressed: () => _openSettings(context),
+                  icon: const Icon(Icons.contrast_rounded),
+                ),
+              ),
               const SizedBox(height: 18),
               Card(
                 margin: EdgeInsets.zero,
-                color: AppColors.cream,
+                color: context.panel(AppColors.cream),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
                 ),
@@ -167,7 +177,8 @@ class ProfileScreen extends StatelessWidget {
                   onPressed: store.sync,
                   child: const Text('Thử đồng bộ tin đăng và đồ đã lưu'),
                 ),
-              _DealStats(uid: messagingStore.currentUserId),
+              if (messagingStore is CloudMessagingStore)
+                _DealStats(uid: messagingStore.currentUserId),
               const SizedBox(height: 16),
               _ProfileRow(
                 icon: Icons.favorite_border_rounded,
@@ -234,27 +245,32 @@ class ProfileScreen extends StatelessWidget {
     ];
     openAccountPage(
       context,
-      Scaffold(
-        backgroundColor: AppColors.lavenderPaper,
-        appBar: AppBar(title: const Text('Cài đặt')),
-        body: SafeArea(
-          top: false,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              for (final (icon, title, page) in entries)
-                _ProfileRow(
-                  icon: icon,
-                  title: title,
-                  color: AppColors.cream,
-                  onTap: () => openAccountPage(context, page),
+      Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: context.panel(AppColors.lavenderPaper),
+          appBar: AppBar(title: const Text('Cài đặt')),
+          body: SafeArea(
+            top: false,
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const AppearancePicker(),
+                for (final (icon, title, page) in entries)
+                  _ProfileRow(
+                    icon: icon,
+                    title: title,
+                    color: AppColors.cream,
+                    onTap: () => openAccountPage(context, page),
+                  ),
+                TextButton(
+                  onPressed: () => _logout(context),
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.alertTone,
+                  ),
+                  child: const Text('Đăng xuất'),
                 ),
-              TextButton(
-                onPressed: () => _logout(context),
-                style: TextButton.styleFrom(foregroundColor: AppColors.red),
-                child: const Text('Đăng xuất'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -346,15 +362,15 @@ class _ProfileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    color: color,
+    color: context.panel(color),
     margin: const EdgeInsets.only(bottom: 9),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     child: ListTile(
-      leading: Icon(icon, color: AppColors.forest),
+      leading: Icon(icon, color: context.palette.primary),
       title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.chevron_right_rounded,
-        color: AppColors.forest,
+        color: context.palette.primary,
       ),
       onTap: onTap,
     ),
@@ -369,13 +385,20 @@ class _DealStats extends StatefulWidget {
 }
 
 class _DealStatsState extends State<_DealStats> {
-  late final changes = DealRepository(widget.uid).inbox();
+  late var changes = DealRepository(widget.uid).inbox();
   @override
   Widget build(BuildContext context) => StreamBuilder(
     stream: changes,
     builder: (context, s) {
-      if (s.hasError) return const Text('Chưa tải được tác động xanh.');
-      if (!s.hasData) return const LinearProgressIndicator();
+      if (s.hasError) {
+        return TextButton.icon(
+          onPressed: () =>
+              setState(() => changes = DealRepository(widget.uid).inbox()),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Chưa tải được tác động xanh · Thử lại'),
+        );
+      }
+      if (!s.hasData) return const LoadingSurface();
       final items = s.data!;
       return Column(
         children: [

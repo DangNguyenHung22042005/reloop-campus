@@ -25,7 +25,7 @@ class SectionHeader extends StatelessWidget {
           TextButton(
             onPressed: onAction,
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.blue,
+              foregroundColor: Theme.of(context).colorScheme.primary,
               padding: EdgeInsets.zero,
             ),
             child: Text(

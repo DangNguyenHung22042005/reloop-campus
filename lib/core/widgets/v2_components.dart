@@ -22,9 +22,19 @@ class V2Heading extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(eyebrow, style: V2Typography.eyebrow),
+            Text(
+              eyebrow,
+              style: V2Typography.eyebrow.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(title, style: V2Typography.display),
+            Text(
+              title,
+              style: V2Typography.display.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ],
         ),
       ),
@@ -111,7 +121,11 @@ class V2Pill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppColors.navy,
+        ),
       ),
     ),
   );

@@ -1,3 +1,4 @@
+import '../../../core/theme/appearance.dart';
 import '../../deals/community.dart';
 import '../../deals/deal_screens.dart';
 
@@ -42,9 +43,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     padding: const EdgeInsets.only(top: 18, bottom: 10),
     child: Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 10,
-        color: AppColors.muted,
+        color: context.palette.onSurfaceVariant,
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -54,11 +55,11 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         contentPadding: const EdgeInsets.symmetric(vertical: 8),
         secondary: CircleAvatar(
           backgroundColor: key == 'impact'
-              ? AppColors.greenSoft
-              : AppColors.blueSoft,
+              ? context.panel(AppColors.greenSoft)
+              : context.panel(AppColors.blueSoft),
           child: Icon(
             icon,
-            color: key == 'impact' ? AppColors.green : AppColors.blue,
+            color: key == 'impact' ? context.positive : context.palette.primary,
             size: 20,
           ),
         ),
@@ -68,7 +69,10 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         ),
         subtitle: Text(
           subtitle,
-          style: const TextStyle(fontSize: 10, color: AppColors.muted),
+          style: TextStyle(
+            fontSize: 10,
+            color: context.palette.onSurfaceVariant,
+          ),
         ),
         value: switch (key) {
           'name' => s.showName,
@@ -76,7 +80,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
           'avatar' => s.showAvatar,
           _ => s.privacy[key] ?? true,
         },
-        activeTrackColor: AppColors.blue,
+        activeTrackColor: context.night ? AppColors.green : AppColors.blue,
         onChanged: _busy ? null : (v) => _toggle(key, v),
       );
   @override
@@ -108,7 +112,10 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.description_outlined, color: AppColors.blue),
+        leading: Icon(
+          Icons.description_outlined,
+          color: context.palette.primary,
+        ),
         title: const Text('Tải dữ liệu của tôi'),
         subtitle: const Text('Xem và sao chép dữ liệu lưu trên thiết bị'),
         trailing: const Icon(Icons.chevron_right),
@@ -116,12 +123,12 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.delete_outline, color: AppColors.red),
-        title: const Text(
+        leading: Icon(Icons.delete_outline, color: context.alertTone),
+        title: Text(
           'Xóa tài khoản',
-          style: TextStyle(color: AppColors.red),
+          style: TextStyle(color: context.alertTone),
         ),
-        trailing: const Icon(Icons.chevron_right, color: AppColors.red),
+        trailing: Icon(Icons.chevron_right, color: context.alertTone),
         onTap: () => showDialog<void>(
           context: context,
           builder: (c) => AlertDialog(
@@ -142,7 +149,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
       Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.blueSoft,
+          color: context.panel(AppColors.blueSoft),
           borderRadius: BorderRadius.circular(14),
         ),
         child: const Text(
@@ -151,9 +158,9 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         ),
       ),
       const SizedBox(height: 12),
-      const Text(
+      Text(
         'Khi bạn ẩn thông tin, người khác sẽ thấy hồ sơ đã cập nhật khi tải lại. Ảnh đã tải về hoặc đường dẫn đã chia sẻ có thể vẫn còn.',
-        style: TextStyle(fontSize: 11, color: AppColors.muted),
+        style: TextStyle(fontSize: 11, color: context.palette.onSurfaceVariant),
       ),
     ],
   );
@@ -375,24 +382,35 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
+        Text(
           'CHỦ ĐỀ PHỔ BIẾN',
-          style: TextStyle(fontSize: 10, color: AppColors.muted),
+          style: TextStyle(
+            fontSize: 10,
+            color: context.palette.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 10),
         for (final c in [
-          (Icons.sell_outlined, 'Mua, bán và trao đổi', AppColors.blue),
+          (
+            Icons.sell_outlined,
+            'Mua, bán và trao đổi',
+            context.palette.primary,
+          ),
           (
             Icons.verified_user_outlined,
             'An toàn và xác minh',
-            AppColors.green,
+            context.positive,
           ),
           (
             Icons.calendar_month_outlined,
             'Cuộc hẹn và giao nhận',
             AppColors.amber,
           ),
-          (Icons.eco_outlined, 'Tác động và huy hiệu', AppColors.purple),
+          (
+            Icons.eco_outlined,
+            'Tác động và huy hiệu',
+            (context.night ? AppColors.lavender : AppColors.purple),
+          ),
         ])
           Card(
             child: ListTile(
@@ -415,9 +433,12 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
             ),
           ),
         const SizedBox(height: 20),
-        const Text(
+        Text(
           'CÂU HỎI THƯỜNG GẶP',
-          style: TextStyle(fontSize: 10, color: AppColors.muted),
+          style: TextStyle(
+            fontSize: 10,
+            color: context.palette.onSurfaceVariant,
+          ),
         ),
         if (visible.isEmpty)
           const Padding(
@@ -558,14 +579,19 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                   : null,
             ),
             const SizedBox(height: 20),
-            const InfoCard(
+            InfoCard(
               icon: Icons.verified_user_outlined,
               title: 'Thông tin được bảo mật',
               text: 'Không cung cấp OTP hoặc mật khẩu. Bản này chưa hỗ trợ tệp đính kèm.',
-              color: AppColors.green,
+              color: context.positive,
             ),
             FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.green),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.positive,
+                foregroundColor: context.night
+                    ? AppColors.forest
+                    : AppColors.cream,
+              ),
               onPressed: busy || AccountStore.instance.cloudUid == null
                   ? null
                   : _submit,

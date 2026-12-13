@@ -1,3 +1,6 @@
+import '../../core/theme/appearance.dart';
+import '../../core/widgets/loading_surface.dart';
+
 import 'dart:async';
 
 import 'package:flutter_svg/flutter_svg.dart';
@@ -46,7 +49,9 @@ class _Page extends StatelessWidget {
   final String? section;
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: green
+    backgroundColor: context.night
+        ? context.backdrop
+        : green
         ? const Color(0xffe8f4e3)
         : offer
         ? AppColors.lavenderPaper
@@ -64,20 +69,28 @@ class _Page extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               if (title == 'Lịch sử giao dịch') ...[
-                _glyph('spark'),
+                _glyph('spark', light: context.night),
                 const SizedBox(width: 6),
               ],
               Expanded(
                 child: Text(
                   section ??
                       (offer ? 'RELOOP / ĐỀ NGHỊ' : 'RELOOP / GIAO DỊCH'),
-                  style: V2Typography.eyebrow,
+                  style: V2Typography.eyebrow.copyWith(
+                    color: context.palette.primary,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Text(title, style: V2Typography.display.copyWith(fontSize: 35)),
+          Text(
+            title,
+            style: V2Typography.display.copyWith(
+              fontSize: 35,
+              color: context.palette.onSurface,
+            ),
+          ),
           const SizedBox(height: 12),
           ...children,
         ],
@@ -116,10 +129,11 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = color == AppColors.forest;
+    final toned = context.night && !dark && color != AppColors.lime;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: color,
+        color: toned ? context.panel(color) : color,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: tap,
@@ -173,7 +187,11 @@ class _Tile extends StatelessWidget {
                         style: TextStyle(
                           fontSize: dark ? 19 : 15,
                           fontWeight: FontWeight.w800,
-                          color: dark ? AppColors.lime : AppColors.forest,
+                          color: dark
+                              ? AppColors.lime
+                              : toned
+                              ? context.palette.onSurface
+                              : AppColors.forest,
                         ),
                       ),
                       if (detail.isNotEmpty) ...[
@@ -182,14 +200,18 @@ class _Tile extends StatelessWidget {
                           detail,
                           style: TextStyle(
                             fontSize: 13,
-                            color: dark ? AppColors.cream : AppColors.navy,
+                            color: dark
+                                ? AppColors.cream
+                                : toned
+                                ? context.palette.onSurfaceVariant
+                                : AppColors.navy,
                           ),
                         ),
                       ],
                     ],
                   ),
                 ),
-                if (tap != null) _glyph('chev'),
+                if (tap != null) _glyph('chev', light: toned || dark),
               ],
             ),
           ),
@@ -208,7 +230,7 @@ class DealHistory extends StatefulWidget {
 }
 
 class _DealHistoryState extends State<DealHistory> {
-  late final stream = widget.repo.inbox();
+  late var stream = widget.repo.inbox();
   int filter = 0;
   @override
   Widget build(BuildContext context) => _Page('Lịch sử giao dịch', [
@@ -232,6 +254,10 @@ class _DealHistoryState extends State<DealHistory> {
                 selected: filter == e.$1,
                 showCheckmark: false,
                 selectedColor: AppColors.lime,
+                labelStyle: const TextStyle(
+                  color: AppColors.navy,
+                  fontWeight: FontWeight.w700,
+                ),
                 backgroundColor: [
                   AppColors.cream,
                   AppColors.lavender,
@@ -250,11 +276,13 @@ class _DealHistoryState extends State<DealHistory> {
       stream: stream,
       builder: (context, snap) {
         if (snap.hasError) {
-          return const Text(
-            'Không tải được giao dịch. Kiểm tra kết nối rồi mở lại.',
+          return TextButton.icon(
+            onPressed: () => setState(() => stream = widget.repo.inbox()),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Chưa tải được giao dịch. Thử lại'),
           );
         }
-        if (!snap.hasData) return const LinearProgressIndicator();
+        if (!snap.hasData) return const LoadingSurface();
         final rows = snap.data!.where(
           (d) =>
               (widget.listing == null || d.data['listing'] == widget.listing) &&
@@ -678,8 +706,8 @@ class DealDetail extends StatefulWidget {
 }
 
 class _DealDetailState extends State<DealDetail> {
-  late final stream = widget.repo.watch(widget.id);
-  late final history = widget.repo.events(widget.id);
+  late var stream = widget.repo.watch(widget.id);
+  late var history = widget.repo.events(widget.id);
   bool busy = false;
 
   Future<void> act(Deal deal, DealState next) async {
@@ -739,12 +767,19 @@ class _DealDetailState extends State<DealDetail> {
     stream: stream,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return const _Page('Giao dịch', [
-          Text('Không thể mở giao dịch với tài khoản này.'),
+        return _Page('Giao dịch', [
+          const Text('Không thể mở giao dịch với tài khoản này.'),
+          TextButton(
+            onPressed: () => setState(() {
+              stream = widget.repo.watch(widget.id);
+              history = widget.repo.events(widget.id);
+            }),
+            child: const Text('Thử lại'),
+          ),
         ]);
       }
       if (!snapshot.hasData) {
-        return const _Page('Giao dịch', [LinearProgressIndicator()]);
+        return const _Page('Giao dịch', [LoadingSurface()]);
       }
       final d = snapshot.data!, uid = widget.repo.uid;
       final options = d.actions(uid);
@@ -837,13 +872,24 @@ class _DealDetailState extends State<DealDetail> {
             ),
           if (busy) const LinearProgressIndicator(),
           const SizedBox(height: 14),
-          const Text('LỊCH SỬ THAY ĐỔI', style: V2Typography.eyebrow),
+          Text(
+            'LỊCH SỬ THAY ĐỔI',
+            style: V2Typography.eyebrow.copyWith(
+              color: context.palette.primary,
+            ),
+          ),
           const SizedBox(height: 10),
           StreamBuilder(
             stream: history,
             builder: (context, s) {
-              if (s.hasError) return const Text('Không thể tải lịch sử.');
-              if (!s.hasData) return const LinearProgressIndicator();
+              if (s.hasError) {
+                return TextButton(
+                  onPressed: () =>
+                      setState(() => history = widget.repo.events(widget.id)),
+                  child: const Text('Thử tải lại lịch sử'),
+                );
+              }
+              if (!s.hasData) return const LoadingSurface();
               return Column(
                 children: [
                   for (final e in s.data!)

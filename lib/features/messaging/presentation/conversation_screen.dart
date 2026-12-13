@@ -1,3 +1,4 @@
+import '../../../core/theme/appearance.dart';
 import '../../deals/deal_screens.dart';
 import '../../deals/deal_repository.dart';
 import '../application/cloud_messaging_store.dart';
@@ -66,6 +67,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _scrollToBottom() {
     if (!_scrollController.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.jumpTo(0);
+      return;
+    }
     _scrollController.animateTo(
       0,
       duration: const Duration(milliseconds: 250),
@@ -102,7 +107,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -117,7 +122,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   conversation.isMuted
                       ? Icons.notifications_active_outlined
                       : Icons.notifications_off_outlined,
-                  color: AppColors.blue,
+                  color: context.palette.primary,
                 ),
                 title: Text(
                   conversation.isMuted ? 'Bật thông báo' : 'Tắt thông báo',
@@ -139,13 +144,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.visibility_off_outlined,
-                  color: AppColors.red,
+                  color: context.alertTone,
                 ),
-                title: const Text(
+                title: Text(
                   'Ẩn cuộc trò chuyện',
-                  style: TextStyle(color: AppColors.red),
+                  style: TextStyle(color: context.alertTone),
                 ),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -174,7 +179,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
             child: const Text('Hủy'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.error,
+              foregroundColor: context.palette.onError,
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Ẩn'),
           ),
@@ -395,8 +403,8 @@ class _ConversationHeader extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11,
                   color: conversation.isBlocked
-                      ? AppColors.red
-                      : AppColors.muted,
+                      ? context.alertTone
+                      : context.palette.onSurfaceVariant,
                 ),
               ),
             ],
@@ -424,7 +432,7 @@ class _ListingContextCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(22, 0, 22, 4),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.blueSoft,
+        color: context.panel(AppColors.blueSoft),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
@@ -449,16 +457,16 @@ class _ListingContextCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   '${listing.formattedPrice} · Xem tin đăng',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: AppColors.blue,
+                    color: context.palette.primary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.blue),
+          Icon(Icons.chevron_right_rounded, color: context.palette.primary),
         ],
       ),
     ),
@@ -483,21 +491,21 @@ class _MessageBubble extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 270),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.greenSoft,
+            color: context.panel(AppColors.greenSoft),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
             children: [
-              const Icon(Icons.map_outlined, color: AppColors.green),
+              Icon(Icons.map_outlined, color: context.positive),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Đề xuất điểm gặp an toàn',
                       style: TextStyle(
-                        color: AppColors.green,
+                        color: context.positive,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
@@ -524,7 +532,7 @@ class _MessageBubble extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 285),
         padding: const EdgeInsets.fromLTRB(15, 12, 15, 9),
         decoration: BoxDecoration(
-          color: isMine ? AppColors.blue : Colors.white,
+          color: isMine ? AppColors.forest : context.palette.surface,
           borderRadius: BorderRadius.circular(18),
         ),
         child: Column(
@@ -535,7 +543,7 @@ class _MessageBubble extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 height: 1.4,
-                color: isMine ? Colors.white : AppColors.text,
+                color: isMine ? Colors.white : context.palette.onSurface,
               ),
             ),
             const SizedBox(height: 5),
@@ -549,7 +557,9 @@ class _MessageBubble extends StatelessWidget {
                   : '$_time ✓',
               style: TextStyle(
                 fontSize: 9,
-                color: isMine ? Colors.white70 : AppColors.muted,
+                color: isMine
+                    ? Colors.white70
+                    : context.palette.onSurfaceVariant,
               ),
             ),
           ],
@@ -571,7 +581,7 @@ class _EmptyMessages extends StatelessWidget {
       child: Text(
         'Bắt đầu trao đổi với $name về món đồ này.',
         textAlign: TextAlign.center,
-        style: const TextStyle(color: AppColors.muted),
+        style: TextStyle(color: context.palette.onSurfaceVariant),
       ),
     ),
   );
@@ -591,20 +601,20 @@ class _MessageComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-    decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(top: BorderSide(color: AppColors.line)),
+    decoration: BoxDecoration(
+      color: context.palette.surface,
+      border: Border(top: BorderSide(color: context.borderTone)),
     ),
     child: SafeArea(
       top: false,
       child: blocked
-          ? const Padding(
+          ? Padding(
               padding: EdgeInsets.symmetric(vertical: 14),
               child: Text(
                 'Bạn đã chặn người dùng này',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: AppColors.red,
+                  color: context.alertTone,
                   fontWeight: FontWeight.w700,
                 ),
               ),

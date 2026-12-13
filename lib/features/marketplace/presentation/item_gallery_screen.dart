@@ -15,12 +15,14 @@ class ItemGalleryScreen extends StatefulWidget {
     required this.listing,
     required this.store,
     this.initialIndex = 0,
+    this.coverTag,
     required this.onCondition,
   });
 
   final Listing listing;
   final MarketplaceStore store;
   final int initialIndex;
+  final String? coverTag;
   final void Function(BuildContext) onCondition;
 
   @override
@@ -45,6 +47,10 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
   }
 
   void _jumpTo(int index) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.jumpToPage(index);
+      return;
+    }
     _controller.animateToPage(
       index,
       duration: const Duration(milliseconds: 280),
@@ -56,7 +62,10 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.store,
-      builder: (_, _) => _gallery(context),
+      builder: (_, _) => HeroMode(
+        enabled: !MediaQuery.disableAnimationsOf(context),
+        child: _gallery(context),
+      ),
     );
   }
 
@@ -99,23 +108,10 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
                         color: AppColors.cream,
                       ),
                     ),
-                    AnimatedBuilder(
-                      animation: widget.store,
-                      builder: (_, _) => IconButton(
-                        onPressed: () => toggleListingSaved(
-                          context,
-                          widget.store,
-                          widget.listing.id,
-                        ),
-                        icon: Icon(
-                          widget.store.isSaved(widget.listing.id)
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: widget.store.isSaved(widget.listing.id)
-                              ? AppColors.red
-                              : Colors.white,
-                        ),
-                      ),
+                    SaveHeart(
+                      store: widget.store,
+                      id: widget.listing.id,
+                      outline: Colors.white,
                     ),
                   ],
                 ),
@@ -153,7 +149,7 @@ class _ItemGalleryScreenState extends State<ItemGalleryScreen> {
                     itemBuilder: (_, index) => Center(
                       child: Hero(
                         tag: index == 0
-                            ? 'listing-${widget.listing.id}'
+                            ? widget.coverTag ?? 'listing-${widget.listing.id}'
                             : 'listing-${widget.listing.id}-$index',
                         child: ProductPhoto(
                           imageUrl: images[index],

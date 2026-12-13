@@ -213,43 +213,45 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    for (final page in <Widget>[
-      const PersonalInfoScreen(),
-      const NotificationSettingsScreen(),
-      const VerificationScreen(),
-      const ReviewsScreen(),
-      const BadgesScreen(),
-      const HelpScreen(),
-      const AppointmentHistoryScreen(),
-      NotificationsScreen(
-        chat: MessagingStore.empty('viewer'),
-        market: MarketplaceStore(
-          null,
-          seller: () => MockListingRepository.linh,
-        ),
-        reports: ReportStore(),
-      ),
-      const PrivacySettingsScreen(),
-      const HelpCenterScreen(),
-      const ContactSupportScreen(),
-    ]) {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.5)),
-            child: child!,
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      for (final page in <Widget>[
+        const PersonalInfoScreen(),
+        const NotificationSettingsScreen(),
+        const VerificationScreen(),
+        const ReviewsScreen(),
+        const BadgesScreen(),
+        const HelpScreen(),
+        const AppointmentHistoryScreen(),
+        NotificationsScreen(
+          chat: MessagingStore.empty('viewer'),
+          market: MarketplaceStore(
+            null,
+            seller: () => MockListingRepository.linh,
           ),
-          home: page,
+          reports: ReportStore(),
         ),
-      );
-      await tester.pump();
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: page.runtimeType.toString(),
-      );
+        const PrivacySettingsScreen(),
+        const HelpCenterScreen(),
+        const ContactSupportScreen(),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: page,
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: page.runtimeType.toString(),
+        );
+      }
     }
   });
 }

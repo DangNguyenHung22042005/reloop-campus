@@ -196,25 +196,27 @@ void main() {
     tester.view.physicalSize = const Size(320, 640);
     addTearDown(tester.view.reset);
     final repo = _Repo(sample(DealState.offered));
-    for (final page in <Widget>[
-      DealHistory(repo: repo),
-      ProposalForm(
-        repo: repo,
-        item: MockListingRepository().getAllListings().first,
-      ),
-      ProposalForm.reply(repo: repo, deal: repo.deal),
-      ScheduleForm(repo: repo, deal: sample(DealState.accepted)),
-      DealDetail(repo: _Repo(sample(DealState.completed)), id: 'abc'),
-      DealDetail(repo: repo, id: 'abc'),
-    ]) {
-      tester.view.viewInsets = FakeViewPadding(
-        bottom: page is ProposalForm || page is ScheduleForm ? 280 : 0,
-      );
-      await tester.pumpWidget(
-        MaterialApp(key: UniqueKey(), theme: AppTheme.light, home: page),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      for (final page in <Widget>[
+        DealHistory(repo: repo),
+        ProposalForm(
+          repo: repo,
+          item: MockListingRepository().getAllListings().first,
+        ),
+        ProposalForm.reply(repo: repo, deal: repo.deal),
+        ScheduleForm(repo: repo, deal: sample(DealState.accepted)),
+        DealDetail(repo: _Repo(sample(DealState.completed)), id: 'abc'),
+        DealDetail(repo: repo, id: 'abc'),
+      ]) {
+        tester.view.viewInsets = FakeViewPadding(
+          bottom: page is ProposalForm || page is ScheduleForm ? 280 : 0,
+        );
+        await tester.pumpWidget(
+          MaterialApp(key: UniqueKey(), theme: theme, home: page),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
     }
     await tester.tap(find.text('Chấp nhận'));
     await tester.pumpAndSettle();
