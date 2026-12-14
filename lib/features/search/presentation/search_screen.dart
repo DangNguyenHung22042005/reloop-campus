@@ -119,7 +119,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 _SortOption(
                   store: widget.store,
                   value: ListingSort.nearest,
-                  label: 'Gần khu C',
+                  label: 'Gần tòa KC',
                 ),
                 _SortOption(
                   store: widget.store,
@@ -318,7 +318,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         children: [
                           _FilterChip(
-                            label: '1 km từ khu C',
+                            label: '1 km từ tòa KC',
                             selected: widget.store.withinOneKm,
                             onTap: widget.store.toggleWithinOneKm,
                             selectedColor: AppColors.blue,
@@ -360,7 +360,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const Text(
-                              'Chạm ghim số để xem tin. Ghim chữ là điểm chưa có tin phù hợp.',
+                              'Chạm ghim để xem tin. Ghim xếp lớp có nhiều điểm gần nhau.',
                             ),
                             const SizedBox(height: 8),
                             CampusMap(
@@ -545,7 +545,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   String _sortLabel(ListingSort sort) => switch (sort) {
     ListingSort.relevant => 'Phù hợp nhất',
-    ListingSort.nearest => 'Gần khu C',
+    ListingSort.nearest => 'Gần tòa KC',
     ListingSort.newest => 'Mới đăng',
     ListingSort.priceLowToHigh => 'Giá thấp nhất',
     ListingSort.priceHighToLow => 'Giá cao nhất',

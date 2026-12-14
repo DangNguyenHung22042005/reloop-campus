@@ -87,8 +87,13 @@ service cloud.firestore {
   function campusPoint(p, label) {
     return p == null || (p is map && p.keys().hasOnly(['id','latE6','lngE6'])
       && p.latE6 is int && p.lngE6 is int
-      && ((p.id == 'vku-c' && label == 'Khu C · VKU' && p.latE6 == 15974230 && p.lngE6 == 108253040)
-       || (p.id == 'vku-e' && label == 'Khu E · VKU' && p.latE6 == 15975570 && p.lngE6 == 108252270)
+      && ((p.id == 'vku-c' && label in ['Khu C · VKU','Khu K · Tòa C'] && p.latE6 == 15974230 && p.lngE6 == 108253040)
+       || (p.id == 'vku-e' && label in ['Khu E · VKU','Khu K · Tòa E'] && p.latE6 == 15975570 && p.lngE6 == 108252270)
+       || (p.id == 'vku-ka' && label == 'Khu K · Tòa A' && p.latE6 == 15974591 && p.lngE6 == 108252280)
+       || (p.id == 'vku-kb' && label == 'Khu K · Tòa B' && p.latE6 == 15974569 && p.lngE6 == 108253023)
+       || (p.id == 'vku-kd' && label == 'Khu K · Tòa D' && p.latE6 == 15975568 && p.lngE6 == 108253015)
+       || (p.id == 'vku-v-gate' && label == 'Cổng khu V · Tòa A' && p.latE6 == 15972914 && p.lngE6 == 108249943)
+       || (p.id == 'vku-dorm-north' && label == 'KTX VKU · Lối phía bắc' && p.latE6 == 15973931 && p.lngE6 == 108251904)
        || (p.id == 'vku-bus' && label == 'Bến xe buýt Việt Hàn' && p.latE6 == 15973930 && p.lngE6 == 108254210)));
   }
   function validOwnedListing(uid, data) {

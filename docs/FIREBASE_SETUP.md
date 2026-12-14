@@ -141,18 +141,23 @@ Chạy trên máy quản trị Node 24, cài `npm install --no-save --package-lo
 - `interest/{listingId}` lưu tổng lượt xem tích lũy, UID người bán và giờ cập nhật. Không chứa UID người xem. Bỏ lượt tự xem của chủ tin. Tổng không giảm khi xóa lịch sử. Rules yêu cầu tăng từng đơn vị cùng một lượt ghi lịch sử. Giới hạn lượt lặp do app thực hiện, chưa chống được client sửa đổi. Chỉ dùng để sắp xếp tham khảo.
 - Không cần composite index mới. Chạy lệnh Emulator ở trên để thử quyền và `flutter test test/personalization_test.dart` để kiểm tra xếp hạng. Trên hai UID, thử tìm và lưu ở hai danh mục khác nhau, kiểm tra Vừa xem, sau đó ẩn tin, xóa lịch sử và tắt cá nhân hóa. Mở lại kiểm tra trạng thái.
 
-## V3.2 · Bản đồ VKU
+## V3.2.1 · Bản đồ VKU
 
-Vào Tìm kiếm → Bản đồ. Ghim số mở các món theo bộ lọc hiện tại. Ghim chữ là mốc chưa có tin phù hợp. Có thể chọn điểm bằng danh sách khi không tải được bản đồ. Khoảng cách lọc và sắp xếp lấy khu C làm mốc cố định. Tin cũ chỉ có chữ nằm trong nhóm Chưa có ghim và không tham gia lọc bán kính. Chủ tin có thể sửa tin để bổ sung điểm.
+Vào Tìm kiếm → Bản đồ. Ghim hiển thị mã điểm và số tin phù hợp. Chạm ghim xếp lớp để chọn một trong các điểm sát nhau. Có thể chọn điểm bằng danh sách khi không tải được bản đồ. Khoảng cách lọc và sắp xếp lấy tòa C khu K làm mốc cố định. Tin cũ chỉ có chữ nằm trong nhóm Chưa có ghim và không tham gia lọc bán kính. Chủ tin có thể sửa tin để bổ sung điểm.
 
 | Mã | Mốc công cộng | Vĩ độ | Kinh độ |
 |---|---|---:|---:|
-| vku-c | [Khu C](https://mapcarta.com/vi/W998387237) | 15.97423 | 108.25304 |
-| vku-e | [Khu E](https://mapcarta.com/W998387215) | 15.97557 | 108.25227 |
+| vku-ka | [Khu K · Tòa A](https://www.openstreetmap.org/way/1044449887) | 15.974591 | 108.252280 |
+| vku-kb | [Khu K · Tòa B](https://www.openstreetmap.org/way/1044449888) | 15.974569 | 108.253023 |
+| vku-c | [Khu K · Tòa C](https://mapcarta.com/vi/W998387237) | 15.97423 | 108.25304 |
+| vku-kd | [Khu K · Tòa D](https://www.openstreetmap.org/way/1044449881) | 15.975568 | 108.253015 |
+| vku-e | [Khu K · Tòa E](https://mapcarta.com/W998387215) | 15.97557 | 108.25227 |
+| vku-v-gate | [Cổng khu V](https://www.openstreetmap.org/node/13004051280) · điểm hẹn cho tòa A | 15.972914 | 108.249943 |
+| vku-dorm-north | [Lối phía bắc](https://www.openstreetmap.org/way/656752164) [KTX VKU](https://www.openstreetmap.org/way/1044449889) | 15.973931 | 108.251904 |
 | vku-bus | [Bến xe buýt Việt Hàn](https://mapcarta.com/N11368001454) | 15.97393 | 108.25421 |
 
-Tọa độ tham chiếu từ © OpenStreetMap contributors qua Mapcarta. Cần kiểm tra vị trí gặp thực tế với nhóm trước khi dùng, nhất là lối vào các tòa nhà. Tin, lịch và sự kiện giao dịch giữ tên chữ cùng trường tùy chọn `campusPoint` chứa `id`, `latE6`, `lngE6` theo đơn vị một phần triệu độ. Giữ mã cũ khi bổ sung điểm mới và cập nhật đồng thời CampusPoint, firestore.rules cùng các ca kiểm thử. Không cần index mới.
+Tọa độ tham chiếu từ [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) và Mapcarta. Ghim KA–KE đại diện cho các tòa nhà. Khu V dùng cổng làm điểm hẹn vì chưa xác nhận được vị trí cửa tòa A. Ghim KTX đặt ở đường đi ngoài nhà ở. Tên cũ Khu C · VKU và Khu E · VKU vẫn được nhận diện. Cần kiểm tra vị trí gặp thực tế với nhóm trước khi dùng, nhất là lối vào các tòa nhà. Tin, lịch và sự kiện giao dịch giữ tên chữ cùng trường tùy chọn `campusPoint` chứa `id`, `latE6`, `lngE6` theo đơn vị một phần triệu độ. Giữ mã cũ khi bổ sung điểm mới và cập nhật đồng thời CampusPoint, firestore.rules cùng các ca kiểm thử. Không cần index mới.
 
 - [Chính sách tile OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) áp dụng cho bản đồ tương tác. Giữ ghi nguồn, định danh ứng dụng và [cache flutter_map trên thiết bị](https://docs.fleaflet.dev/layers/raster-tile-layer/caching). Không tải trước hàng loạt. Dịch vụ không bảo đảm tính sẵn sàng. Đánh giá lại nhà cung cấp nếu lưu lượng tăng.
 - Khi mở bản đồ, nhà cung cấp tile nhận yêu cầu mạng cho vùng đang xem. Tìm điểm gần tôi mới yêu cầu định vị một lần, so sánh trên máy và đưa bản đồ đến mốc công cộng. ReLoop không ghi mẫu GPS vào Firestore. [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) chỉ nhận điểm đến và chế độ đi bộ. Ứng dụng bản đồ ngoài xử lý điểm xuất phát theo quyền riêng của nó.
-- Kiểm tra hai máy bằng cách đăng một tin ở khu E, lọc trên máy B, đổi chế độ, mở tin từ ghim rồi đề xuất gặp ở bến xe. Kiểm tra hai bên thấy cùng lịch và nút chỉ đường, thử từ chối quyền vị trí và mở lại lịch cũ.
+- Kiểm tra hai máy bằng cách đăng một tin ở tòa E khu K, lọc trên máy B, đổi chế độ, mở tin từ ghim rồi đề xuất gặp ở bến xe. Kiểm tra hai bên thấy cùng lịch và nút chỉ đường, thử từ chối quyền vị trí và mở lại lịch cũ.
