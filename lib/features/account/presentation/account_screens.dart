@@ -1,3 +1,4 @@
+import '../../wanted/wanted_screens.dart';
 import '../../../core/theme/appearance.dart';
 import '../../deals/deal_screens.dart';
 import '../../deals/deal_repository.dart';
@@ -827,6 +828,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           icon: const Icon(Icons.settings_outlined),
         ),
         children: [
+          if (chat is CloudMessagingStore)
+            WantedEntry(widget.market, alerts: true),
           if (chat is CloudMessagingStore)
             ListTile(
               tileColor: context.panel(AppColors.lavender),

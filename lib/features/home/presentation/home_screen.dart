@@ -1,3 +1,5 @@
+import '../../wanted/wanted_screens.dart';
+import '../../messaging/application/cloud_messaging_store.dart';
 import '../../../core/widgets/loading_surface.dart';
 
 import 'package:flutter/material.dart';
@@ -93,6 +95,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
               ],
+              if (messagingStore is CloudMessagingStore) WantedEntry(store),
               Text(
                 'Lướt theo danh mục',
                 style: Theme.of(context).textTheme.titleLarge,

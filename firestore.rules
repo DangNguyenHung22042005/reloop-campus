@@ -221,6 +221,52 @@ service cloud.firestore {
   function member(room) {
     return request.auth != null && request.auth.uid in room.members;
   }
+  match /wanted/{id} {
+    function valid(d) {
+      return d.keys().hasOnly(['owner','title','details','category','mode','budget','expires','place','point','status','rev','at','createdAt'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 100
+        && d.details is string && d.details.size() <= 800
+        && d.category in ['Sách','Điện tử','Nội thất','Thời trang','Di chuyển']
+        && d.mode in ['sell','giveAway','swap','borrow']
+        && d.budget is int && d.budget >= 0 && d.budget <= 999999999
+        && (d.mode == 'sell' || d.budget == 0)
+        && d.point != null && campusPoint(d.point,d.place)
+        && d.expires is timestamp && d.expires > request.time
+        && d.status == 'open';
+    }
+    allow read: if request.auth != null;
+    allow create: if owns(request.resource.data.owner) && id.matches('[A-Za-z0-9]{20}')
+      && request.resource.data.createdAt == request.time && request.resource.data.at == request.time
+      && request.resource.data.rev == 1 && valid(request.resource.data);
+    allow update: if owns(resource.data.owner) && resource.data.status == 'open'
+      && request.resource.data.owner == resource.data.owner
+      && request.resource.data.createdAt == resource.data.createdAt
+      && request.resource.data.at == request.time
+      && request.resource.data.rev is int && request.resource.data.rev == resource.data.rev + 1
+      && (valid(request.resource.data) || (request.resource.data.status in ['found','closed']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','rev','at'])));
+  }
+  match /wantedSuggestions/{id} {
+    function matches(d) {
+      let w = getAfter(/databases/$(database)/documents/wanted/$(d.want)).data;
+      let i = getAfter(/databases/$(database)/documents/users/$(d.seller)/ownedListings/$(d.listing)).data;
+      return w.owner == d.recipient && w.owner != d.seller && w.status == 'open'
+        && w.expires > request.time && d.rev is int && d.rev == w.rev
+        && i.ownerId == d.seller && i.published && i.status == 'active' && !('hold' in i)
+        && i.exchangeModes[0] == w.mode && i.category == w.category
+        && (w.budget == 0 || i.price <= w.budget) && unblocked(w.owner,d.seller);
+    }
+    function valid(d) {
+      return owns(d.seller) && d.keys().hasOnly(['seller','recipient','want','listing','rev','at'])
+        && d.at == request.time && d.want.matches('[A-Za-z0-9]{20}')
+        && d.listing.matches('user-[a-f0-9]{32}') && id == d.want + '_' + d.seller + '_' + d.listing
+        && matches(d);
+    }
+    allow read: if owns(resource.data.recipient) || owns(resource.data.seller);
+    allow create: if valid(request.resource.data);
+    allow update: if valid(request.resource.data) && request.resource.data.rev > resource.data.rev
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev','at']);
+  }
   function unblocked(buyer, seller) {
     return !exists(/databases/$(database)/documents/users/$(buyer)/blocks/$(seller))
       && !exists(/databases/$(database)/documents/users/$(seller)/blocks/$(buyer));
