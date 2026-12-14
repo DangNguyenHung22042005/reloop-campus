@@ -1,3 +1,8 @@
+import 'dart:ui' as ui;
+
+import 'package:share_plus/share_plus.dart';
+
+import 'green.dart';
 import '../campus/campus_point.dart';
 import '../campus/campus_map.dart';
 import '../../core/theme/appearance.dart';
@@ -21,6 +26,7 @@ import 'community.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 part 'community_screens.dart';
+part 'green_screens.dart';
 part 'handoff_screens.dart';
 
 Widget _glyph(String name, {bool light = false}) => SvgPicture.asset(

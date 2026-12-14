@@ -1,3 +1,5 @@
+import 'package:reloop_campus/features/deals/green.dart';
+
 import 'dart:async';
 
 import 'package:reloop_campus/features/deals/community.dart';
@@ -98,7 +100,125 @@ class _QrRepo extends _Repo {
   }
 }
 
+class _Board implements GreenBoard {
+  String? choice;
+  final changes = StreamController<Fields>.broadcast();
+  @override
+  Stream<Fields> settings() async* {
+    yield GreenBoard.empty;
+    yield* changes.stream;
+  }
+
+  @override
+  Stream<List<Fields>> leaders() => Stream.value([
+    {'points': 10, 'entry': 'a', 'label': ''},
+    {'points': 10, 'entry': 'b', 'label': 'Lá'},
+  ]);
+  @override
+  Future<void> participate(String? label) async {
+    choice = label;
+    changes.add({
+      ...GreenBoard.empty,
+      'entry': label == null ? '' : 'a',
+      'label': label ?? '',
+    });
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
 void main() {
+  test(
+    'Điểm lịch sử riêng theo UID, chống lặp, phân tháng và lượt dùng lại',
+    () {
+      Deal row(String mode, DealState state, int month) => Deal(mode, {
+        ...sample(state, mode: mode).data,
+        'at': Timestamp.fromDate(DateTime(2026, month, 15)),
+      });
+      final rows = [
+        row('sell', DealState.completed, 1),
+        row('swap', DealState.completed, 1),
+        row('giveAway', DealState.completed, 2),
+        row('borrow', DealState.returned, 2),
+        sample(DealState.cancelled),
+      ];
+      final seller = GreenProgress('seller', [...rows, ...rows.reversed]);
+      expect(seller.points, 65);
+      expect(seller.monthPoints(DateTime(2026, 2)), 40);
+      expect(seller.monthPoints(DateTime(2025, 2)), 0);
+      expect(GreenProgress('buyer', rows).points, 25);
+      expect(GreenProgress('third', rows).points, 0);
+      expect(Impact(rows).items.length, 4);
+      for (final state in [
+        DealState.borrowed,
+        DealState.returning,
+        DealState.completed,
+      ]) {
+        expect(GreenProgress('seller', [row('borrow', state, 1)]).points, 0);
+      }
+    },
+  );
+  test('Ngưỡng cấp và tiến độ', () {
+    for (final level in GreenProgress.levels.entries) {
+      final rows = List.generate(
+        level.key ~/ 10,
+        (i) => Deal('id$i', sample(DealState.completed).data),
+      );
+      final score = GreenProgress('buyer', rows);
+      expect(score.level, level.value);
+      expect(score.progress, level.key == 600 ? 1 : 0);
+      if (rows.isNotEmpty) {
+        expect(GreenProgress('buyer', rows.skip(1)).next, level.key);
+      }
+    }
+  });
+  testWidgets('Ẩn danh, đồng hạng, rút tham gia trên màn nhỏ', (t) async {
+    await t.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final api = _Board();
+    addTearDown(api.changes.close);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: GreenRanking(api, _Repo(sample(DealState.completed))),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Bạn chưa tham gia'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Tham gia ẩn danh'), 100);
+    await t.tap(find.text('Tham gia ẩn danh'));
+    await t.pumpAndSettle();
+    expect(api.choice, '');
+    expect(find.textContaining('#1  '), findsNWidgets(2));
+    await t.scrollUntilVisible(find.text('Rút tham gia'), 100);
+    await t.tap(find.text('Rút tham gia'));
+    await t.pumpAndSettle();
+    expect(api.choice, isNull);
+    expect(t.takeException(), isNull);
+  });
+  testWidgets('Poster và thử thách tháng trên màn nhỏ', (t) async {
+    await t.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final repo = _Repo(sample(DealState.completed));
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await t.pumpWidget(
+        MaterialApp(key: UniqueKey(), theme: theme, home: GreenJourney(repo)),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('10 điểm xanh'), findsOneWidget);
+      await Scrollable.ensureVisible(
+        t.element(find.text('Chia sẻ hành trình')),
+        alignment: 0.4,
+      );
+      await t.pumpAndSettle();
+      expect(find.textContaining('Thử thách tháng'), findsOneWidget);
+      await t.tap(find.text('Chia sẻ hành trình'));
+      await t.pumpAndSettle();
+      expect(find.text('Chia sẻ poster'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }
+  });
   test('Opaque versioned QR and expiry boundary', () {
     final ticket = HandoffTicket('a' * 48, DateTime(2026));
     expect(HandoffTicket.parse(ticket.payload), ticket.code);

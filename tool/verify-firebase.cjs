@@ -346,6 +346,47 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
  await readDocument('deals/'+z.id+'/events/'+z.data.event.stringValue,c,403);
  await commit(b,{delete:documents+'/deals/'+z.id+'/events/'+z.data.event.stringValue},403);
  console.log('PASS concurrent holds, reschedule/cancel, counter, cash, duplicate confirmation, private immutable history');
+ const green=u=>'green/'+u.uid;
+ function account(u,total,last='',entry='',label=''){
+   const w=writeDocument(green(u),{last,entry,label},[]);
+   w.update.fields.points=num(total);return w;
+ }
+ function claim(u,id,delta){
+   const w=writeDocument(green(u)+'/receipts/'+id,{},[]);
+   w.update.fields.points=num(delta);return w;
+ }
+ const board=(key,total,label='')=>{
+   const w=writeDocument('greenBoard/'+key,{label},[]);w.update.fields.points=num(total);return w;
+ };
+ const remove=key=>({delete:documents+'/greenBoard/'+key});
+ const one=random(),two=random();
+ await commit(b,account(b,10,z.id),403);
+ await commit(b,[account(b,25,z.id),claim(b,z.id,25)],403);
+ await commit(c,[account(c,10,z.id),claim(c,z.id,10)],403);
+ await commit(b,[account(b,10,z.id),claim(b,z.id,10)]);
+ await commit(b,[account(b,20,z.id),claim(b,z.id,10)],403);
+ await commit(seller,[account(seller,10,z.id),claim(seller,z.id,10)]);
+ await readDocument(green(b),c,403);
+ await readDocument(green(b)+'/receipts/'+z.id,seller,403);
+ await commit(c,board(one,999),403);
+ await commit(b,[account(b,10,z.id,one),board(one,10)]);
+ assert.deepEqual(await read('greenBoard/'+one,c),{points:num(10),label:str('')});
+ await commit(c,remove(one),403);
+ await commit(c,[account(c,0,'',one),board(one,0)],403);
+ await commit(b,board(one,999),403);
+ await commit(b,account(b,10,z.id),403);
+ await commit(b,[account(b,10,z.id,two,'Lá'),remove(one),board(two,10,'Lá')]);
+ await readDocument('greenBoard/'+one,c,404);
+ await commit(b,[account(b,10,z.id),remove(two)]);
+ await readDocument('greenBoard/'+two,c,404);
+ console.log('PASS green points: historical credit, duplicate, forgery, private receipts, anonymous board, rotate and withdraw');
+ const active=random();
+ await commit(seller,[account(seller,10,z.id,active),board(active,10)]);
+ await readDocument(green(seller)+'/receipts/'+winner.id,seller,404);
+ await request(firestore+'/'+green(seller)+'/receipts',{headers:seller.firestore});
+ await request(firestore+':runQuery',postJson({structuredQuery:{from:[{collectionId:'greenBoard'}],orderBy:[{field:{fieldPath:'points'},direction:'DESCENDING'}]}},c.firestore));
+ await commit(seller,[account(seller,20,winner.id,active),claim(seller,winner.id,10),board(active,20)],403);
+ let total=10;
  for(const mode of ['borrow','giveAway','swap']){
   await publish(mode);
   const d=await start(b,mode);
@@ -357,6 +398,7 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
   await act(d,seller,'scheduled');
   await act(d,seller,'handed');
   if(mode==='borrow'){
+    await commit(seller,[account(seller,25,d.id),claim(seller,d.id,15)],403);
     const loan=await issue(d,seller);await act(d,b,'borrowed',proof(loan));await commit(b,feedback(d,b,seller,'buyer'),403);await act(d,b,'returning');await act(d,b,'returned',{},403);await act(d,seller,'returned');
     assert.equal((await read(item,seller)).published.booleanValue,true);
   }else if(mode==='giveAway'){
@@ -371,11 +413,21 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
     assert.equal(+final.rev.integerValue,+d.data.rev.integerValue+1);
     console.log('PASS QR vs QR vs manual race');
   }else await act(d,b,'completed');
+  const delta=mode==='giveAway'?25:15;
+  total+=delta;
+  await commit(seller,[account(seller,total,d.id,active),claim(seller,d.id,delta)],403);
+  await commit(seller,[account(seller,total,d.id,active),claim(seller,d.id,delta),board(active,total)]);
+  assert.deepEqual((await read('greenBoard/'+active,c)).points,num(total));
+  await commit(b,[account(b,10+delta,d.id),claim(b,d.id,delta)],mode==='swap'?200:403);
+  assert.deepEqual((await read(green(seller),seller)).points,num(total));
  }
  await publish('sell');
  const rejected=await start(b,'sell');
  await act(rejected,seller,'rejected');
  await act(rejected,seller,'accepted',{},403);
+ await commit(c,[account(c,0,'',one),board(one,0)]);
+ await commit(c,[account(c,0),remove(one)]);
+ console.log('PASS synchronized live ranking, zero-point entry, canceled deal excluded');
  console.log('PASS loan due/return, free gift, swap, rejection');
 }
 
