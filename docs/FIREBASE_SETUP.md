@@ -112,8 +112,8 @@ Chạy trên máy quản trị Node 24, cài `npm install --no-save --package-lo
 - Người mua mở chi tiết tin rồi gửi tin nhắn đầu tiên. Mã phòng ghép listingId, UID người mua và UID người bán. Mỗi lần gửi ghi đồng thời chats/{id} và messages/{mid} bên dưới. Tin tối đa 1.500 ký tự. Thử lại dùng cùng mid. Firestore có thể gửi tiếp sau khi app báo quá thời gian. Hàng chờ hiển thị lỗi chỉ tồn tại trong phiên.
 - Hai thành viên xem được lịch sử kể cả khi tin bị ẩn. Tải 30 tin mới nhất, mỗi lần tải thêm tăng giới hạn 30. Thao tác này đọc lại phần lịch sử đã tải. chatPrefs lưu số tin đến mà tài khoản hiện tại đã đọc (seen), muted và tổng số tin lúc ẩn (hidden). Tin mới làm hiện lại phòng. blocks trong users/{uid} chặn gửi hai chiều trên mọi tin giữa hai UID.
 - Thông báo trong app dùng listener Firestore. Lịch mới có sellerUid và listing. Người bán nhận meetingAlerts với trạng thái, thời gian, địa điểm và mã liên quan, không có thông tin thanh toán. Lịch cũ thiếu liên kết vẫn riêng tư. Chưa dùng FCM.
-- Tài khoản có quyền quản lý Firebase Console có thể cấp vai trò bằng cách tạo tài liệu moderators/{UID} với ID chính xác của người kiểm duyệt, ví dụ thêm trường ghi chú nội bộ. Quyền dựa trên sự tồn tại của tài liệu. Xóa tài liệu để thu hồi. Client không thể ghi moderators. Không dùng UID khách cho vai trò này.
-- Hồ sơ → Kiểm duyệt báo cáo. Lọc theo loại, chọn Chờ xử lý → Đang xem → Đã xử lý hoặc Bác bỏ. Lưu reviewedBy và reviewedAt. Không cấp quyền đọc chat riêng cho người kiểm duyệt. Xử lý ở đây là cập nhật kết quả xem xét, không tự khóa tài khoản. Báo cáo chỉ gồm văn bản và định danh, không tự gửi lịch sử.
+- Từ V3.9 cần cấp từng quyền cụ thể trong moderators/{UID} như hướng dẫn cuối tài liệu.
+- Hồ sơ → Quản trị ReLoop → Báo cáo. Lọc theo loại, chọn Chờ xử lý → Đang xem → Đã xử lý hoặc Bác bỏ. Lưu reviewedBy và reviewedAt. Không cấp quyền đọc chat riêng cho người kiểm duyệt. Xử lý ở đây là cập nhật kết quả xem xét, không tự khóa tài khoản. Báo cáo chỉ gồm văn bản và định danh, không tự gửi lịch sử.
 - Kiểm thử bằng lệnh emulators:exec ở trên. Trên 2 máy đăng nhập UID khác nhau, thử nhắn qua lại, tắt thông báo, ẩn, nhắn lại, chặn, bỏ chặn, thay đổi lịch hẹn. Dùng UID thứ ba kiểm tra quyền riêng tư. Bộ test chỉ tạo vai trò tạm trên Emulator.
 
 ### V2.6 · Đề nghị và giao nhận trực tiếp
@@ -182,3 +182,32 @@ Tọa độ tham chiếu từ [© OpenStreetMap contributors](https://www.openst
 - wantedSuggestions/{want}_{seller}_{listing} chỉ hai bên được đọc. Rules kiểm tra chủ món, chặn, danh mục, hình thức, ngân sách, trạng thái và hạn trên máy chủ. Mỗi lần sửa tăng rev, đề xuất cũ không còn hiện và có thể gửi lại. Dùng truy vấn đơn trường theo owner, status, recipient hoặc seller.
 - Ứng dụng khớp danh sách món đang hoạt động với tên nhu cầu tiếng Việt không dấu sau khi bỏ từ phổ biến. Cần trùng hai từ nếu tên còn ít nhất hai từ, hoặc một từ khi chỉ còn một. Giới thiệu trực tiếp không cần trùng tên. Thông báo tính từ dữ liệu hiện tại, theo tùy chọn gợi ý, chưa có push hay hộp thư lưu thông báo cũ.
 - Thử hai máy. A vào Khám phá → Tin cần tìm, tạo nhu cầu mua đèn. B mở nhu cầu và giới thiệu đèn đang bán trong ngân sách. A vào Thông báo hoặc Của tôi, chọn món, gửi đề nghị V2.6. Đánh dấu đã tìm được là thao tác riêng, không tự hoàn tất giao dịch. Kiểm tra B không gửi thêm khi A đóng tin.
+
+## V3.9 · Quản trị ReLoop
+
+Dùng tài khoản email đã đăng nhập app. Tại Authentication → Users, sao chép UID. Trong Firestore → Data, quản trị dự án tạo hoặc cập nhật tài liệu `moderators/{UID}`. Chỉ thêm các trường **Boolean** cần thiết với giá trị true. Không cấp quyền cho UID khách. Tài liệu cũ chỉ có ghi chú không cấp quyền.
+
+| Trường | Quyền |
+|---|---|
+| stats | Đọc bản tổng hợp |
+| reports | Xem báo cáo |
+| review | Xử lý báo cáo khi có cả reports |
+| listings | Xem danh sách tin, ẩn tin công khai và khôi phục tin do quản trị ẩn |
+| accounts | Xem hồ sơ công khai và trạng thái khóa, khóa hoặc mở khóa UID thường |
+| audit | Xem nhật ký toàn hệ thống |
+
+Xóa trường để thu hồi từng quyền. Xóa tài liệu để thu hồi toàn bộ. Không cho phép tự cấp vai trò, tự khóa hoặc khóa UID có tài liệu moderators. Các thay đổi vai trò trên Console thuộc quản trị hạ tầng, nằm ngoài nhật ký thao tác ứng dụng.
+
+- Android mở Hồ sơ → Quản trị ReLoop. Trên máy tính chạy `flutter run -d chrome -t lib/admin_main.dart`. Đóng gói bằng `flutter build web -t lib/admin_main.dart`. Web có lối đăng nhập riêng, dùng chung Auth và Rules. Không tự triển khai Hosting.
+- Tài khoản thường không có nút quản trị. Đăng nhập trực tiếp trên web cũng không đọc được bảng điều khiển. Để thử phân quyền, cấp stats trước rồi thêm từng quyền. Chỉ thử khóa và ẩn trên dữ liệu được phép. Tài khoản bị khóa sẽ bị từ chối truy cập Firestore trừ việc đọc trạng thái khóa của chính mình. Ứng dụng đăng xuất khi nhận trạng thái từ máy chủ. Khóa này không vô hiệu hóa Firebase Auth, không xóa dữ liệu lưu cục bộ, không tự gỡ các tin công khai. Danh sách quản lý tài khoản lấy từ publicProfiles, không đọc email hoặc hồ sơ riêng.
+- Ghi đích và adminLog trong cùng một transaction. Nhật ký lưu UID, thời gian máy chủ, hành động, đối tượng và lý do. Không ghi thông tin cá nhân trong lý do. Xử lý báo cáo không tự ẩn tin hoặc khóa người dùng. Tin đang giữ cho giao dịch không thể bị ẩn thủ công.
+- Bản tổng hợp adminStats/overview đọc theo một thời điểm nhất quán. Tài khoản là số tài liệu users, gồm khách. Tin gồm các ownedListings chưa xóa. Danh mục tính trên tập này. Giao dịch tính theo ID deals, gồm cả đề nghị chưa hoàn thành. Mỗi ID completed hoặc returned tính một lượt tái sử dụng theo tháng UTC+7 khi hoàn tất. Biểu đồ hiển thị sáu tháng tính đến bản tổng hợp. Không cộng hai biên nhận hay điểm của hai bên.
+- Để cập nhật số liệu sau khi phát sinh dữ liệu mới, chạy dưới tài khoản Firebase CLI có quyền trên dự án. Dùng Node 24 và firebase-tools cài toàn cục. Các lệnh sau chạy trong PowerShell tại thư mục dự án. Nút tải lại trong dashboard chỉ đọc lại bản đã công bố. Không có lịch chạy tự động.
+
+```powershell
+$env:NODE_PATH = npm root -g
+node tool/admin-stats.cjs --preview
+node tool/admin-stats.cjs --publish
+```
+
+Không có tham số, chương trình chỉ kiểm tra số liệu mẫu cục bộ. Preview và publish dùng Firestore thật, có lượt đọc. Chương trình chỉ lấy các trường dùng tính tổng và chỉ ghi adminStats/overview khi publish. Các danh sách quản trị tải theo từng tab cho quy mô đồ án.

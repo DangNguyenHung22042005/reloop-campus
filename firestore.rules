@@ -1,6 +1,55 @@
 rules_version = '2';
 service cloud.firestore {
  match /databases/{database}/documents {
+  function enabled() {
+    return request.auth != null && (!exists(/databases/$(database)/documents/suspensions/$(request.auth.uid))
+      || !get(/databases/$(database)/documents/suspensions/$(request.auth.uid)).data.locked);
+  }
+  function can(right) {
+    let path = /databases/$(database)/documents/moderators/$(request.auth.uid);
+    return enabled() && exists(path) && get(path).data.get(right,false) == true;
+  }
+  function audited(kind, target, action) {
+    let key = request.resource.data.adminEvent;
+    let path = /databases/$(database)/documents/adminLog/$(key);
+    let log = getAfter(path).data;
+    return key.matches('[a-zA-Z0-9]{20}') && !exists(path)
+      && log.kind == kind && log.target == target && log.action == action;
+  }
+  function changedAt(path,key) {
+    return (!exists(path) || get(path).data.get('adminEvent','') != key)
+      && getAfter(path).data.adminEvent == key;
+  }
+  match /adminLog/{key} {
+    allow read: if can('audit');
+    allow create: if enabled() && validLog(request.resource.data);
+    function validLog(d) {
+      return d.keys().hasOnly(['kind','target','actor','at','action','reason'])
+        && d.actor == request.auth.uid && d.at == request.time
+        && d.reason is string && d.reason.size() <= 300 && d.reason.matches('.*[^\\s].*')
+        && ((d.kind == 'reports' && d.target.matches('[^/]+') && changedAt(/databases/$(database)/documents/reports/$(d.target),key))
+        || (d.kind == 'accounts' && d.target.matches('[^/]+') && changedAt(/databases/$(database)/documents/suspensions/$(d.target),key))
+        || (d.kind == 'listings' && d.target.matches('users/[^/]+/ownedListings/user-[a-f0-9]{32}')
+            && changedAt(/databases/$(database)/documents/users/$(d.target.split('/')[1])/ownedListings/$(d.target.split('/')[3]),key)));
+    }
+  }
+  match /adminStats/overview {
+    allow get: if can('stats');
+  }
+  match /publicProfiles/{uid} {
+    allow list: if can('accounts');
+  }
+  match /suspensions/{uid} {
+    allow get: if owns(uid) || can('accounts');
+    allow list: if can('accounts');
+    allow create, update: if can('accounts') && uid != request.auth.uid
+      && exists(/databases/$(database)/documents/users/$(uid))
+      && !exists(/databases/$(database)/documents/moderators/$(uid))
+      && request.resource.data.keys().hasOnly(['locked','adminEvent'])
+      && request.resource.data.locked is bool
+      && request.resource.data.locked != (resource != null && resource.data.locked)
+      && audited('accounts',uid,request.resource.data.locked ? 'lock' : 'unlock');
+  }
   function owns(uid) {
     return request.auth != null && request.auth.uid == uid;
   }
@@ -12,14 +61,14 @@ service cloud.firestore {
   }
 
   match /publicProfiles/{uid} {
-    allow get: if request.auth != null;
-    allow create: if owns(uid)
+    allow get: if enabled() && (request.auth != null);
+    allow create: if enabled() && (owns(uid)
       && request.resource.data.keys().hasOnly(['displayName', 'university', 'avatarUrl'])
-      && matchesSharingSettings(uid);
-    allow update: if owns(uid)
+      && matchesSharingSettings(uid));
+    allow update: if enabled() && (owns(uid)
       && request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['displayName', 'university', 'avatarUrl'])
-      && matchesSharingSettings(uid);
+      && matchesSharingSettings(uid));
 
     function matchesSharingSettings(userId) {
       let profile = getAfter(/databases/$(database)/documents/users/$(userId)).data;
@@ -29,21 +78,21 @@ service cloud.firestore {
 
   // Bounded per-account history. A reset invalidates writes from older sessions.
   match /users/{uid}/discovery/home {
-    allow get: if owns(uid);
+    allow get: if enabled() && (owns(uid));
     function valid(d) {
       return d.keys().hasOnly(['enabled','since','events','at'])
         && d.enabled is bool && d.since is timestamp && d.at == request.time
         && d.events is list && d.events.size() <= 80;
     }
-    allow create: if owns(uid) && valid(request.resource.data)
-      && request.resource.data.since == request.time && request.resource.data.events.size() == 0;
-    allow update: if owns(uid) && valid(request.resource.data)
+    allow create: if enabled() && (owns(uid) && valid(request.resource.data)
+      && request.resource.data.since == request.time && request.resource.data.events.size() == 0);
+    allow update: if enabled() && (owns(uid) && valid(request.resource.data)
       && ((request.resource.data.events.size() == 0 && request.resource.data.since == request.time)
         || (request.resource.data.enabled && resource.data.enabled
-          && request.resource.data.since == resource.data.since));
+          && request.resource.data.since == resource.data.since)));
   }
   match /interest/{listing} {
-    allow read: if request.auth != null;
+    allow read: if enabled() && (request.auth != null);
     function validInterest(d) {
       let history = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/discovery/home).data;
       return history.enabled && history.at == request.time
@@ -51,32 +100,38 @@ service cloud.firestore {
         && d.keys().hasOnly(['count','seller','at']) && d.at == request.time
         && d.count is int && d.seller != request.auth.uid && published(d.seller, listing);
     }
-    allow create: if request.auth != null && request.resource.data.count == 1
-      && validInterest(request.resource.data);
-    allow update: if request.auth != null && request.resource.data.count == resource.data.count + 1
-      && request.resource.data.seller == resource.data.seller && validInterest(request.resource.data);
+    allow create: if enabled() && (request.auth != null && request.resource.data.count == 1
+      && validInterest(request.resource.data));
+    allow update: if enabled() && (request.auth != null && request.resource.data.count == resource.data.count + 1
+      && request.resource.data.seller == resource.data.seller && validInterest(request.resource.data));
   }
 
   match /users/{uid}/savedListings/{listingId} {
-    allow read, delete: if owns(uid);
-    allow create, update: if owns(uid)
+    allow read, delete: if enabled() && (owns(uid));
+    allow create, update: if enabled() && (owns(uid)
       && request.resource.data.keys().hasOnly(['savedAt'])
-      && request.resource.data.savedAt == request.time;
+      && request.resource.data.savedAt == request.time);
   }
   // Only V2.3 publications opt into the collection-group feed.
   match /{path=**}/ownedListings/{id} {
-    allow read: if request.auth != null && resource.data.published == true;
+    allow read: if enabled() && (resource.data.published == true || can('listings'));
   }
   match /users/{uid}/ownedListings/{listingId} {
-    allow read: if owns(uid);
-    allow create: if owns(uid) && listingId.matches('user-[a-f0-9]{32}')
-      && validOwnedListing(uid, request.resource.data);
-    allow update: if (owns(uid) && !('hold' in resource.data) && resource.data.status != 'deleted'
+    allow read: if enabled() && (owns(uid));
+    allow create: if enabled() && (owns(uid) && listingId.matches('user-[a-f0-9]{32}')
+      && validOwnedListing(uid, request.resource.data));
+    allow update: if can('listings') && !('hold' in resource.data)
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminEvent','published','status','updatedAt'])
+      && request.resource.data.updatedAt == request.time
+      && ((resource.data.status == 'active' && request.resource.data.status == 'moderated' && request.resource.data.published == false)
+       || (resource.data.status == 'moderated' && request.resource.data.status == 'active' && request.resource.data.published == true))
+      && audited('listings','users/' + uid + '/ownedListings/' + listingId,request.resource.data.published ? 'restore' : 'hide');
+    allow update: if enabled() && resource.data.status != 'moderated' && ((owns(uid) && !('hold' in resource.data) && resource.data.status != 'deleted'
       && request.resource.data.createdAt == resource.data.createdAt
       && (request.resource.data.status == 'deleted'
         ? tombstone(uid, request.resource.data)
         : validOwnedListing(uid, request.resource.data)))
-      || (request.auth != null && reserveChange(uid,listingId));
+      || (request.auth != null && reserveChange(uid,listingId)));
     function tombstone(owner, data) {
       return data.keys().hasOnly(['ownerId','published','status','deletedAt','createdAt','title','price'])
         && data.ownerId == owner && data.published == false && data.deletedAt == request.time
@@ -150,8 +205,8 @@ service cloud.firestore {
         || (request.auth.token.aud == 'demo-reloop-campus' && images[index].matches('http://(10[.]0[.]2[.]2|127[.]0[.]0[.]1):9199/v0/b/demo-reloop-campus[.]appspot[.]com/o/.*'))));
   }
   match /users/{uid}/appointments/{appointmentId} {
-    allow read: if owns(uid);
-    allow create, update: if owns(uid)
+    allow read: if enabled() && (owns(uid));
+    allow create, update: if enabled() && (owns(uid)
       && request.resource.data.keys().hasOnly([
         'id', 'title', 'price', 'image', 'seller', 'location', 'when', 'payment', 'mode', 'status', 'listing', 'sellerUid', 'campusPoint'
       ])
@@ -166,18 +221,18 @@ service cloud.firestore {
       && request.resource.data.when is string && request.resource.data.when.size() <= 80
       && request.resource.data.payment is string && request.resource.data.payment.size() <= 120
       && request.resource.data.mode is string && request.resource.data.mode.size() <= 100
-      && request.resource.data.status in ['scheduled', 'completed', 'cancelled'];
+      && request.resource.data.status in ['scheduled', 'completed', 'cancelled']);
   }
   match /users/{uid} {
-   allow read: if request.auth != null && request.auth.uid == uid;
-   allow create: if ownsUser(uid) && validProfile()
+   allow read: if enabled() && (request.auth != null && request.auth.uid == uid);
+   allow create: if enabled() && (ownsUser(uid) && validProfile()
     && sharesPublicProfile(uid)
     && request.resource.data.createdAt == request.time
-    && request.resource.data.updatedAt == request.time;
-   allow update: if ownsUser(uid) && validProfile()
+    && request.resource.data.updatedAt == request.time);
+   allow update: if enabled() && (ownsUser(uid) && validProfile()
     && sharesPublicProfile(uid)
     && validCreatedAtMigration()
-    && request.resource.data.updatedAt == request.time;
+    && request.resource.data.updatedAt == request.time);
 
    function ownsUser(userId) {
     return request.auth != null && request.auth.uid == userId;
@@ -234,17 +289,17 @@ service cloud.firestore {
         && d.expires is timestamp && d.expires > request.time
         && d.status == 'open';
     }
-    allow read: if request.auth != null;
-    allow create: if owns(request.resource.data.owner) && id.matches('[A-Za-z0-9]{20}')
+    allow read: if enabled() && (request.auth != null);
+    allow create: if enabled() && (owns(request.resource.data.owner) && id.matches('[A-Za-z0-9]{20}')
       && request.resource.data.createdAt == request.time && request.resource.data.at == request.time
-      && request.resource.data.rev == 1 && valid(request.resource.data);
-    allow update: if owns(resource.data.owner) && resource.data.status == 'open'
+      && request.resource.data.rev == 1 && valid(request.resource.data));
+    allow update: if enabled() && (owns(resource.data.owner) && resource.data.status == 'open'
       && request.resource.data.owner == resource.data.owner
       && request.resource.data.createdAt == resource.data.createdAt
       && request.resource.data.at == request.time
       && request.resource.data.rev is int && request.resource.data.rev == resource.data.rev + 1
       && (valid(request.resource.data) || (request.resource.data.status in ['found','closed']
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','rev','at'])));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','rev','at']))));
   }
   match /wantedSuggestions/{id} {
     function matches(d) {
@@ -262,10 +317,10 @@ service cloud.firestore {
         && d.listing.matches('user-[a-f0-9]{32}') && id == d.want + '_' + d.seller + '_' + d.listing
         && matches(d);
     }
-    allow read: if owns(resource.data.recipient) || owns(resource.data.seller);
-    allow create: if valid(request.resource.data);
-    allow update: if valid(request.resource.data) && request.resource.data.rev > resource.data.rev
-      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev','at']);
+    allow read: if enabled() && (owns(resource.data.recipient) || owns(resource.data.seller));
+    allow create: if enabled() && (valid(request.resource.data));
+    allow update: if enabled() && (valid(request.resource.data) && request.resource.data.rev > resource.data.rev
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev','at']));
   }
   function unblocked(buyer, seller) {
     return !exists(/databases/$(database)/documents/users/$(buyer)/blocks/$(seller))
@@ -275,17 +330,17 @@ service cloud.firestore {
     return get(/databases/$(database)/documents/users/$(seller)/ownedListings/$(listing)).data.published == true;
   }
   match /users/{uid}/blocks/{peer} {
-    allow read, delete: if owns(uid);
-    allow create, update: if owns(uid) && peer != uid
-      && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+    allow read, delete: if enabled() && (owns(uid));
+    allow create, update: if enabled() && (owns(uid) && peer != uid
+      && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time);
   }
   match /users/{uid}/chatPrefs/{room} {
-    allow read: if owns(uid);
-    allow create, update: if owns(uid)
+    allow read: if enabled() && (owns(uid));
+    allow create, update: if enabled() && (owns(uid)
       && request.resource.data.keys().hasOnly(['muted','seen','hidden'])
       && request.resource.data.get('muted',false) is bool
       && request.resource.data.get('seen',0) is int
-      && request.resource.data.get('hidden',0) is int;
+      && request.resource.data.get('hidden',0) is int);
   }
   match /chats/{id} {
     function roomPath() {
@@ -311,16 +366,16 @@ service cloud.firestore {
           && (d.get('typing',null) == null || d.typing == request.time || (resource != null && d.typing == resource.data.get('typing',null)))
           && (d.get('seen',null) == null || d.seen is timestamp && d.seen <= r.at);
       }
-      allow get: if active(get(roomPath()).data);
-      allow create, update: if validPresence(request.resource.data,get(roomPath()).data);
+      allow get: if enabled() && (active(get(roomPath()).data));
+      allow create, update: if enabled() && (validPresence(request.resource.data,get(roomPath()).data));
     }
     match /photos/{key} {
-      allow get: if active(get(roomPath()).data) && get(messagePath(key)).data.get('photo',false) == true;
-      allow create: if active(getAfter(roomPath()).data) && !exists(messagePath(key))
+      allow get: if enabled() && (active(get(roomPath()).data) && get(messagePath(key)).data.get('photo',false) == true);
+      allow create: if enabled() && (active(getAfter(roomPath()).data) && !exists(messagePath(key))
         && getAfter(messagePath(key)).data.photo == true && owns(getAfter(messagePath(key)).data.sender)
         && request.resource.data.keys().hasOnly(['bytes']) && request.resource.data.bytes is bytes
-        && request.resource.data.bytes.size() > 0 && request.resource.data.bytes.size() <= 307200;
-      allow delete: if owns(get(messagePath(key)).data.sender) && getAfter(messagePath(key)).data.recalled == true;
+        && request.resource.data.bytes.size() > 0 && request.resource.data.bytes.size() <= 307200);
+      allow delete: if enabled() && (owns(get(messagePath(key)).data.sender) && getAfter(messagePath(key)).data.recalled == true);
     }
     function validSend(d, buyerCount, sellerCount) {
       let path = /databases/$(database)/documents/chats/$(id)/messages/$(d.messageId);
@@ -342,22 +397,22 @@ service cloud.firestore {
         && id == d.listing + '_' + d.members[0] + '_' + d.members[1]
         && published(d.members[1],d.listing) && validSend(d,0,0);
     }
-    allow read: if member(resource.data);
-    allow create: if newRoom(request.resource.data);
-    allow update: if member(resource.data) && request.resource.data.members == resource.data.members
+    allow read: if enabled() && (member(resource.data));
+    allow create: if enabled() && (newRoom(request.resource.data));
+    allow update: if enabled() && (member(resource.data) && request.resource.data.members == resource.data.members
       && request.resource.data.listing == resource.data.listing
       && (recallPreview(resource.data,request.resource.data)
-        || validSend(request.resource.data,resource.data.buyerCount,resource.data.sellerCount));
+        || validSend(request.resource.data,resource.data.buyerCount,resource.data.sellerCount)));
     match /messages/{mid} {
       function parentAfter() {
         return getAfter(/databases/$(database)/documents/chats/$(id)).data;
       }
-      allow read: if member(get(/databases/$(database)/documents/chats/$(id)).data);
-      allow create: if member(parentAfter()) && parentAfter().messageId == mid
+      allow read: if enabled() && (member(get(/databases/$(database)/documents/chats/$(id)).data));
+      allow create: if enabled() && (member(parentAfter()) && parentAfter().messageId == mid
         && validContent(request.resource.data,parentAfter())
         && !exists(messagePath(mid))
         && request.resource.data.sender == request.auth.uid
-        && request.resource.data.at == request.time && parentAfter().at == request.time;
+        && request.resource.data.at == request.time && parentAfter().at == request.time);
       function validContent(m,r) {
         return m.keys().hasOnly(['sender','text','at','reply','photo','campus','deal'])
           && (!('reply' in m) || (m.reply.matches('[a-zA-Z0-9]{20}') && !get(messagePath(m.reply)).data.get('recalled',false)))
@@ -377,9 +432,9 @@ service cloud.firestore {
           && (r.messageId != mid || parentAfter().text == m.text)
           && (!old.get('photo',false) || !existsAfter(imagePath(mid)));
       }
-      allow update: if !resource.data.get('recalled',false)
+      allow update: if enabled() && (!resource.data.get('recalled',false)
         && (recall(resource.data,request.resource.data,get(roomPath()).data)
-          || interact(resource.data,request.resource.data,get(roomPath()).data));
+          || interact(resource.data,request.resource.data,get(roomPath()).data)));
     }
   }
   match /users/{seller}/meetingAlerts/{key} {
@@ -393,11 +448,11 @@ service cloud.firestore {
         && appt.status == d.status && appt.when == d.when && appt.location == d.location
         && unblocked(d.buyer,seller);
     }
-    allow read: if owns(seller);
-    allow create: if validAlert(request.resource.data) && published(seller,request.resource.data.listing);
-    allow update: if validAlert(request.resource.data)
+    allow read: if enabled() && (owns(seller));
+    allow create: if enabled() && (validAlert(request.resource.data) && published(seller,request.resource.data.listing));
+    allow update: if enabled() && (validAlert(request.resource.data)
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','at'])
-      && resource.data.status == 'scheduled' && request.resource.data.status != 'scheduled';
+      && resource.data.status == 'scheduled' && request.resource.data.status != 'scheduled');
   }
   // Deal revisions and immutable receipts are committed together.
   function dealPath(id) {
@@ -479,19 +534,19 @@ service cloud.firestore {
         && d.at == request.time && d.rev == deal.rev;
     }
     match /handoff/current {
-      allow get: if owns(get(dealPath(id)).data.members[1]);
-      allow create, update: if issuing(request.resource.data)
+      allow get: if enabled() && (owns(get(dealPath(id)).data.members[1]));
+      allow create, update: if enabled() && (issuing(request.resource.data)
         && request.resource.data.keys().hasOnly(['code','rev','at'])
         && request.resource.data.code.matches('[0-9a-f]{48}')
         && !exists(ticketPath(request.resource.data.code))
-        && getAfter(ticketPath(request.resource.data.code)).data.at == request.time;
+        && getAfter(ticketPath(request.resource.data.code)).data.at == request.time);
     }
     match /tickets/{code} {
-      allow create: if issuing(request.resource.data)
+      allow create: if enabled() && (issuing(request.resource.data)
         && request.resource.data.keys().hasOnly(['rev','at'])
         && getAfter(activePath()).data.code == code
-        && getAfter(activePath()).data.at == request.time;
-      allow get: if member(get(dealPath(id)).data) && get(activePath()).data.code == code;
+        && getAfter(activePath()).data.at == request.time);
+      allow get: if enabled() && (member(get(dealPath(id)).data) && get(activePath()).data.code == code);
     }
     function validScan(o,d,changes) {
       let active = get(activePath()).data;
@@ -514,13 +569,13 @@ service cloud.firestore {
             || reserved(o,d) && (simple || (changes.hasAny(['handoffCode']) && validScan(o,d,changes)))
               && (!(d.state in ['completed','cancelled','returned']) || !('hold' in getAfter(itemPath(o)).data))));
     }
-    allow read: if member(resource.data);
-    allow create: if initial(request.resource.data);
-    allow update: if member(resource.data) && transition(resource.data,request.resource.data);
+    allow read: if enabled() && (member(resource.data));
+    allow create: if enabled() && (initial(request.resource.data));
+    allow update: if enabled() && (member(resource.data) && transition(resource.data,request.resource.data));
     match /events/{event} {
-      allow read: if member(get(dealPath(id)).data);
-      allow create: if owns(request.resource.data.actor) && request.resource.data.at == request.time
-        && request.resource.data.event == event && getAfter(dealPath(id)).data == request.resource.data;
+      allow read: if enabled() && (member(get(dealPath(id)).data));
+      allow create: if enabled() && (owns(request.resource.data.actor) && request.resource.data.at == request.time
+        && request.resource.data.event == event && getAfter(dealPath(id)).data == request.resource.data);
     }
   }
   // Private aggregate. A positive delta needs a new, immutable deal receipt.
@@ -542,7 +597,7 @@ service cloud.firestore {
       && row.points is int && row.points == g.points && row.label == g.label;
   }
   match /green/{uid} {
-    allow get: if owns(uid);
+    allow get: if enabled() && (owns(uid));
     function earned(g,prev) {
       let receipt = /databases/$(database)/documents/green/$(uid)/receipts/$(g.last);
       let delta = award(get(dealPath(g.last)).data,uid);
@@ -558,31 +613,29 @@ service cloud.firestore {
           : g.entry.matches('[a-zA-Z0-9]{20}') && (prev.entry == g.entry || !exists(boardPath(g.entry)))
           && boardMatches(g,g.entry,getAfter(boardPath(g.entry)).data));
     }
-    allow create: if owns(uid) && validGreen(request.resource.data,{'points':0,'last':'','entry':''});
-    allow update: if owns(uid) && validGreen(request.resource.data,resource.data);
+    allow create: if enabled() && (owns(uid) && validGreen(request.resource.data,{'points':0,'last':'','entry':''}));
+    allow update: if enabled() && (owns(uid) && validGreen(request.resource.data,resource.data));
     match /receipts/{deal} {
-      allow read: if owns(uid);
-      allow create: if owns(uid) && deal.matches('[a-zA-Z0-9]{20}')
+      allow read: if enabled() && (owns(uid));
+      allow create: if enabled() && (owns(uid) && deal.matches('[a-zA-Z0-9]{20}')
         && request.resource.data.keys().hasOnly(['points'])
         && getAfter(greenPath(uid)).data.last == deal
         && request.resource.data.points == award(get(dealPath(deal)).data,uid)
-        && request.resource.data.points > 0;
+        && request.resource.data.points > 0);
     }
   }
   match /greenBoard/{key} {
-    allow read: if request.auth != null;
-    allow create: if request.auth != null && boardMatches(getAfter(greenPath(request.auth.uid)).data,key,request.resource.data);
-    allow update: if request.auth != null && get(greenPath(request.auth.uid)).data.entry == key
-      && boardMatches(getAfter(greenPath(request.auth.uid)).data,key,request.resource.data);
-    allow delete: if request.auth != null && get(greenPath(request.auth.uid)).data.entry == key
-      && getAfter(greenPath(request.auth.uid)).data.entry != key;
+    allow read: if enabled() && (request.auth != null);
+    allow create: if enabled() && (request.auth != null && boardMatches(getAfter(greenPath(request.auth.uid)).data,key,request.resource.data));
+    allow update: if enabled() && (request.auth != null && get(greenPath(request.auth.uid)).data.entry == key
+      && boardMatches(getAfter(greenPath(request.auth.uid)).data,key,request.resource.data));
+    allow delete: if enabled() && (request.auth != null && get(greenPath(request.auth.uid)).data.entry == key
+      && getAfter(greenPath(request.auth.uid)).data.entry != key);
   }
   match /moderators/{uid} {
-    allow get: if owns(uid);
+    allow get: if enabled() && (owns(uid));
   }
-  function moderator() {
-    return request.auth != null && exists(/databases/$(database)/documents/moderators/$(request.auth.uid));
-  }
+
   // One immutable review per side. Public scores never include author or text.
   function reviewKey(d, id) {
     return id + (d.members[0] == request.auth.uid ? '_buyer' : '_seller');
@@ -601,9 +654,9 @@ service cloud.firestore {
         && r.stars is int && r.stars >= 1 && r.stars <= 5
         && !exists(score) && getAfter(score).data.stars == r.stars;
     }
-    allow read: if owns(resource.data.author) || owns(resource.data.target);
-    allow create: if request.auth != null && request.resource.data.deal.matches('[A-Za-z0-9]{20}')
-      && valid(request.resource.data);
+    allow read: if enabled() && (owns(resource.data.author) || owns(resource.data.target));
+    allow create: if enabled() && (request.auth != null && request.resource.data.deal.matches('[A-Za-z0-9]{20}')
+      && valid(request.resource.data));
   }
   match /publicProfiles/{uid}/scores/{id} {
     function paired() {
@@ -615,17 +668,19 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['stars'])
         && request.resource.data.stars is int && request.resource.data.stars == getAfter(review).data.stars;
     }
-    allow read: if request.auth != null;
-    allow create: if request.auth != null && paired();
+    allow read: if enabled() && (request.auth != null);
+    allow create: if enabled() && (request.auth != null && paired());
   }
   match /reports/{id} {
-   allow read: if moderator() || (request.auth != null && resource.data.reporterId == request.auth.uid);
-   allow update: if moderator()
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt','reviewedBy'])
+   allow read: if enabled() && (can('reports') || (request.auth != null && resource.data.reporterId == request.auth.uid));
+   allow update: if enabled() && (can('reports') && can('review')
+    && request.resource.data.status != resource.data.status
+    && audited('reports',id,request.resource.data.status)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt','reviewedBy','adminEvent'])
     && request.resource.data.reviewedAt == request.time && request.resource.data.reviewedBy == request.auth.uid
     && resource.data.status in ['pending','reviewing']
-    && request.resource.data.status in ['reviewing','resolved','dismissed'];
-   allow create: if request.auth != null
+    && request.resource.data.status in ['reviewing','resolved','dismissed']);
+   allow create: if enabled() && (request.auth != null
     && request.resource.data.keys().hasOnly(['reporterId','targetType','targetId','reason','details','status','createdAt'])
     && request.resource.data.reporterId == request.auth.uid
     && request.resource.data.targetType in ['listing','user','conversation','deal','support']
@@ -638,7 +693,7 @@ service cloud.firestore {
     && request.resource.data.reason in ['misleading','prohibited','scam','harassment','duplicate','missedMeeting','unsafeBehavior','other']
     && request.resource.data.details is string && request.resource.data.details.size() <= 500
     && request.resource.data.status == 'pending'
-    && request.resource.data.createdAt == request.time;
+    && request.resource.data.createdAt == request.time);
   }
  }
 }

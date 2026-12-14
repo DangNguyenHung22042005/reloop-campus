@@ -143,6 +143,16 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
   }
 
   void _showActions(Listing listing) {
+    if (listing.moderated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Quản trị viên đã ẩn tin này. Hãy liên hệ Hỗ trợ nếu cần xem xét lại.',
+          ),
+        ),
+      );
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -323,7 +333,9 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                             final listing = listings[index];
                             return _MyListingCard(
                               listing: listing,
-                              onTap: () => listing.hold == null
+                              onTap: () => listing.moderated
+                                  ? _showActions(listing)
+                                  : listing.hold == null
                                   ? _openDetails(listing)
                                   : openDeal(
                                       context,
@@ -542,7 +554,9 @@ class _MyListingCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  listing.hold != null
+                  listing.moderated
+                      ? 'Liên hệ Hỗ trợ'
+                      : listing.hold != null
                       ? 'Xem giao dịch'
                       : listing.status == ListingStatus.active
                       ? 'Sẵn sàng nhận đề nghị'

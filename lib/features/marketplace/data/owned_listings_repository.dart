@@ -102,7 +102,10 @@ class OwnedListingsRepository {
       point: CampusPoint.decode(data['campusPoint'], data['location']),
       seller: seller,
       createdAt: DateTime.fromMillisecondsSinceEpoch(data['createdAt'] as int),
-      status: ListingStatus.values.byName(data['status'] as String),
+      moderated: data['status'] == 'moderated',
+      status: data['status'] == 'moderated'
+          ? ListingStatus.hidden
+          : ListingStatus.values.byName(data['status'] as String),
       featured: true,
       conditionDetail: ListingConditionDetail(
         functionality: detail['functionality'] as String,
