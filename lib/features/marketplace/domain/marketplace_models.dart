@@ -1,3 +1,5 @@
+import '../../campus/campus_point.dart';
+
 enum ExchangeMode { sell, giveAway, swap, borrow }
 
 enum ItemCondition { newItem, likeNew, good, used }
@@ -59,6 +61,7 @@ class Listing {
     required this.exchangeModes,
     required this.distanceKm,
     required this.location,
+    this.point,
     required this.seller,
     required this.createdAt,
     required this.conditionDetail,
@@ -85,6 +88,7 @@ class Listing {
   final List<ExchangeMode> exchangeModes;
   final double distanceKm;
   final String location;
+  final CampusPoint? point;
   final Seller seller;
   final DateTime createdAt;
   final ListingConditionDetail conditionDetail;
@@ -144,6 +148,7 @@ class Listing {
     exchangeModes: exchangeModes ?? this.exchangeModes,
     distanceKm: distanceKm ?? this.distanceKm,
     location: location ?? this.location,
+    point: location == null ? point : CampusPoint.named(location),
     seller: seller,
     createdAt: createdAt,
     conditionDetail: conditionDetail ?? this.conditionDetail,

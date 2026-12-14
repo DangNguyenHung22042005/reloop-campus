@@ -1,3 +1,5 @@
+import '../../campus/campus_point.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/photo_uploader.dart';
@@ -97,6 +99,7 @@ class OwnedListingsRepository {
           .toList(),
       distanceKm: (data['distanceKm'] as num).toDouble(),
       location: data['location'] as String,
+      point: CampusPoint.decode(data['campusPoint'], data['location']),
       seller: seller,
       createdAt: DateTime.fromMillisecondsSinceEpoch(data['createdAt'] as int),
       status: ListingStatus.values.byName(data['status'] as String),
@@ -172,6 +175,7 @@ class OwnedListingsRepository {
       'exchangeModes': saved.exchangeModes.map((mode) => mode.name).toList(),
       'distanceKm': saved.distanceKm,
       'location': saved.location,
+      if (saved.point != null) 'campusPoint': saved.point!.data,
       'createdAt': saved.createdAt.millisecondsSinceEpoch,
       'status': saved.status.name,
       'conditionDetail': {

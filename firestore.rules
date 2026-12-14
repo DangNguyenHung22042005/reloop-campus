@@ -83,11 +83,19 @@ service cloud.firestore {
         && data.title == resource.data.title && data.price == resource.data.price;
     }
   }
+  // Only shared public landmarks may be pinned. Legacy text stays unpinned.
+  function campusPoint(p, label) {
+    return p == null || (p is map && p.keys().hasOnly(['id','latE6','lngE6'])
+      && p.latE6 is int && p.lngE6 is int
+      && ((p.id == 'vku-c' && label == 'Khu C · VKU' && p.latE6 == 15974230 && p.lngE6 == 108253040)
+       || (p.id == 'vku-e' && label == 'Khu E · VKU' && p.latE6 == 15975570 && p.lngE6 == 108252270)
+       || (p.id == 'vku-bus' && label == 'Bến xe buýt Việt Hàn' && p.latE6 == 15973930 && p.lngE6 == 108254210)));
+  }
   function validOwnedListing(uid, data) {
     return data.keys().hasOnly([
       'ownerId', 'title', 'description', 'imageUrls', 'price', 'category', 'condition',
       'conditionLabel', 'exchangeModes', 'distanceKm', 'location', 'createdAt',
-      'status', 'conditionDetail','published','coverUrl','imagePaths','swapFor','loanPeriod','returnTerms','availability','updatedAt','cardColor'
+      'campusPoint','status', 'conditionDetail','published','coverUrl','imagePaths','swapFor','loanPeriod','returnTerms','availability','updatedAt','cardColor'
     ])
       && data.ownerId == uid
       && (!('cardColor' in data) || data.cardColor in [
@@ -118,6 +126,7 @@ service cloud.firestore {
       && data.conditionLabel is string && data.conditionLabel.size() <= 100
       && data.exchangeModes.hasOnly(['sell', 'giveAway', 'swap', 'borrow'])
       && data.distanceKm is number && data.createdAt is int && data.createdAt > 0 && data.createdAt < 8640000000000000
+      && campusPoint(data.get('campusPoint',null),data.location)
       && data.location is string && data.location.size() <= 200
       && data.status in ['active', 'hidden', 'sold']
       && data.conditionDetail is map
@@ -139,7 +148,7 @@ service cloud.firestore {
     allow read: if owns(uid);
     allow create, update: if owns(uid)
       && request.resource.data.keys().hasOnly([
-        'id', 'title', 'price', 'image', 'seller', 'location', 'when', 'payment', 'mode', 'status', 'listing', 'sellerUid'
+        'id', 'title', 'price', 'image', 'seller', 'location', 'when', 'payment', 'mode', 'status', 'listing', 'sellerUid', 'campusPoint'
       ])
       && request.resource.data.get('listing','') is string && request.resource.data.get('sellerUid','') is string
       && request.resource.data.id == appointmentId
@@ -147,6 +156,7 @@ service cloud.firestore {
       && request.resource.data.price is string && request.resource.data.price.size() <= 40
       && request.resource.data.image is string && request.resource.data.image.size() <= 2048
       && request.resource.data.seller is string && request.resource.data.seller.size() <= 80
+      && campusPoint(request.resource.data.get('campusPoint',null),request.resource.data.location)
       && request.resource.data.location is string && request.resource.data.location.size() <= 200
       && request.resource.data.when is string && request.resource.data.when.size() <= 80
       && request.resource.data.payment is string && request.resource.data.payment.size() <= 120
@@ -354,7 +364,8 @@ service cloud.firestore {
           ? (simple && d.state == (o.actor == d.actor ? 'withdrawn' : 'rejected')) || negotiation(o,d,changes)
           : get(itemPath(o)).data.hold == id
           && (d.state == 'proposed' && o.state in ['accepted','scheduled','proposed']
-            && changes.hasOnly(['state','actor','at','event','rev','place','meeting'])
+            && changes.hasOnly(['state','actor','at','event','rev','place','meeting','campusPoint'])
+            && campusPoint(d.get('campusPoint',null),d.place)
             && changes.hasAny(['place','meeting']) && d.place is string && d.place.size() > 0 && d.place.size() <= 150
             && d.meeting is timestamp && d.meeting > request.time && (d.mode != 'borrow' || d.meeting < d.due)
             || simple && reserved(o,d)

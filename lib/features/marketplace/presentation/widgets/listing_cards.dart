@@ -189,7 +189,7 @@ class ListingListCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   Text(
-                    '${listing.distanceKm.toStringAsFixed(1)} km · ${listing.seller.verified ? 'Đã xác minh' : listing.location}',
+                    listing.location,
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: AppColors.forest),
                   ),

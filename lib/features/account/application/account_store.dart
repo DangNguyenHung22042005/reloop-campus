@@ -1,3 +1,5 @@
+import '../../campus/campus_point.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -32,6 +34,7 @@ class DemoAppointment {
     'image': image,
     'seller': seller,
     'location': location,
+    if (CampusPoint.named(location) case final p?) 'campusPoint': p.data,
     'when': when,
     'payment': payment,
     'mode': mode,

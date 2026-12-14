@@ -1,3 +1,4 @@
+import '../../campus/campus_point.dart';
 import '../../marketplace/domain/marketplace_models.dart';
 
 class CreateListingDraft {
@@ -14,7 +15,7 @@ class CreateListingDraft {
   int? price;
   ItemCondition condition = ItemCondition.good;
   String description = '';
-  String location = 'Thư viện trung tâm';
+  String location = CampusPoint.c.label;
   final Set<String> availability = {'08:00 – 10:00'};
 
   void loadFrom(Listing listing) {
@@ -56,7 +57,7 @@ class CreateListingDraft {
     price = null;
     condition = ItemCondition.good;
     description = '';
-    location = 'Thư viện trung tâm';
+    location = CampusPoint.c.label;
     availability
       ..clear()
       ..add('08:00 – 10:00');

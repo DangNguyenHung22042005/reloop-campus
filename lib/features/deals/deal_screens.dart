@@ -1,3 +1,5 @@
+import '../campus/campus_point.dart';
+import '../campus/campus_map.dart';
 import '../../core/theme/appearance.dart';
 import '../../core/widgets/loading_surface.dart';
 
@@ -587,7 +589,7 @@ class _ScheduleFormState extends State<ScheduleForm> {
         );
       }
       if (place.text.trim().isEmpty) {
-        throw StateError('Chọn hoặc nhập điểm hẹn.');
+        throw StateError('Chọn điểm hẹn công cộng.');
       }
       if (!review) {
         setState(() => review = true);
@@ -597,6 +599,7 @@ class _ScheduleFormState extends State<ScheduleForm> {
       await widget.repo.act(widget.deal, DealState.proposed, {
         'meeting': Timestamp.fromDate(time!),
         'place': place.text.trim(),
+        'campusPoint': CampusPoint.named(place.text.trim())?.data,
       });
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -631,23 +634,9 @@ class _ScheduleFormState extends State<ScheduleForm> {
             if (t != null && mounted) setState(() => time = t);
           },
         ),
-        for (final name in [
-          'Thư viện · Sảnh chính',
-          'Thư viện · Cổng trước',
-          'Sảnh ký túc xá A',
-        ])
-          _Tile(
-            name,
-            '',
-            color: place.text == name ? AppColors.mint : AppColors.lavender,
-            icon: Icons.place_outlined,
-            tap: () => setState(() => place.text = name),
-          ),
-        TextField(
-          controller: place,
-          maxLength: 150,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Điểm gặp cụ thể'),
+        CampusPicker(
+          value: place.text,
+          onChanged: (v) => setState(() => place.text = v),
         ),
       ] else
         const _Tile(
@@ -834,6 +823,10 @@ class _DealDetailState extends State<DealDetail> {
                   ? Icons.forum_outlined
                   : Icons.location_on_outlined,
             ),
+          if (time != null && !d.state.ended)
+            if (CampusPoint.decode(d.data['campusPoint'], d.data['place'])
+                case final CampusPoint p)
+              DirectionsButton(p),
           if (d.mode == ExchangeMode.sell)
             _Tile(
               'Tiền mặt khi gặp',

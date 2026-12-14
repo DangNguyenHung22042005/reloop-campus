@@ -1,3 +1,5 @@
+import '../../campus/campus_point.dart';
+import '../../campus/campus_map.dart';
 import '../../../core/theme/appearance.dart';
 
 import 'dart:math' show Random;
@@ -239,7 +241,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         returnTerms: _draft.mode == ExchangeMode.borrow
             ? _draft.returnTerms
             : '',
-        distanceKm: _draft.location == 'Thư viện trung tâm' ? .4 : .2,
+        distanceKm:
+            CampusPoint.named(_draft.location)?.campusKm ?? existing.distanceKm,
         location: _draft.location,
         conditionDetail: conditionDetail,
       );
@@ -258,8 +261,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       swapFor: _draft.mode == ExchangeMode.swap ? _draft.swapFor : '',
       loanPeriod: _draft.mode == ExchangeMode.borrow ? _draft.loanPeriod : '',
       returnTerms: _draft.mode == ExchangeMode.borrow ? _draft.returnTerms : '',
-      distanceKm: _draft.location == 'Thư viện trung tâm' ? .4 : .2,
+      distanceKm: CampusPoint.named(_draft.location)?.campusKm ?? 0,
       location: _draft.location,
+      point: CampusPoint.named(_draft.location),
       seller: widget.store.currentSeller,
       createdAt: _createdAt ??= DateTime.now(),
       featured: true,
@@ -1187,62 +1191,15 @@ class _LocationStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      ('Thư viện trung tâm', 'Điểm gặp an toàn · 0,4 km'),
-      ('Sảnh ký túc xá A', 'Có bảo vệ · 0,2 km'),
-      ('Cổng chính', 'Gặp tại bảng thông báo của trường'),
-    ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
       children: [
-        Container(
-          height: 190,
-          margin: const EdgeInsets.only(bottom: 18),
-          decoration: BoxDecoration(
-            color: AppColors.blueMid,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Positioned.fill(child: CustomPaint(painter: _MapPainter())),
-              Container(
-                width: 78,
-                height: 78,
-                decoration: const BoxDecoration(
-                  color: AppColors.greenSoft,
-                  shape: BoxShape.circle,
-                  border: Border.fromBorderSide(
-                    BorderSide(color: AppColors.green, width: 2),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.location_on_rounded,
-                  size: 38,
-                  color: AppColors.green,
-                ),
-              ),
-            ],
-          ),
-        ),
         Text(
           'Chọn điểm giao nhận',
           style: Theme.of(context).textTheme.titleLarge,
         ),
+        CampusPicker(value: value, onChanged: onChanged),
         const SizedBox(height: 14),
-        ...items.map(
-          (item) => Padding(
-            padding: const EdgeInsets.only(bottom: 11),
-            child: _ChoiceCard(
-              selected: value == item.$1,
-              icon: Icons.location_on_outlined,
-              title: item.$1,
-              subtitle: item.$2,
-              color: context.palette.primary,
-              onTap: () => onChanged(item.$1),
-            ),
-          ),
-        ),
         Row(
           children: [
             Icon(Icons.check_box_rounded, color: context.palette.primary),
@@ -1260,38 +1217,6 @@ class _LocationStep extends StatelessWidget {
       ],
     );
   }
-}
-
-class _MapPainter extends CustomPainter {
-  const _MapPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final road = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 18
-      ..style = PaintingStyle.stroke;
-    final path = Path()
-      ..moveTo(-10, size.height * .42)
-      ..cubicTo(
-        size.width * .25,
-        size.height * .2,
-        size.width * .55,
-        size.height * .55,
-        size.width + 10,
-        size.height * .25,
-      );
-    canvas.drawPath(path, road);
-    final line = Paint()
-      ..color = const Color(0xFFBED3EF)
-      ..strokeWidth = 7;
-    for (final x in [45.0, 165.0, 290.0]) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _AvailabilityStep extends StatelessWidget {
