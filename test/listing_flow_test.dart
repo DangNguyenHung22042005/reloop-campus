@@ -42,6 +42,19 @@ class _Memory implements AccountDocuments {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Changing or removing a VKU point replaces its coordinates', () async {
+    final docs = _Memory();
+    final repo = OwnedListingsRepository('u', docs);
+    final item = MockListingRepository().getAllListings().first;
+    final pinned = await repo.save(item.copyWith(location: 'Khu E · VKU'));
+    expect(docs.rows[item.id]!['campusPoint'], {
+      'id': 'vku-e',
+      'latE6': 15975570,
+      'lngE6': 108252270,
+    });
+    await repo.save(pinned.copyWith(location: 'Thư viện'));
+    expect(docs.rows[item.id]!.containsKey('campusPoint'), isFalse);
+  });
   test(
     'save color, preserve on edit and recalculate after cover reorder',
     () async {
@@ -145,10 +158,12 @@ void main() {
       await tap('Chụp ảnh hoặc tải lên');
       await tap('Dùng ảnh sản phẩm demo');
       await tap('Chọn điểm nhận');
+      await tap('Khu E · VKU');
       await tap('Xem trước tin đăng');
       await tap('Đăng tin ngay');
       expect(find.text('Tin đăng đã được xuất bản!'), findsOneWidget);
       final saved = store.myListings.first;
+      expect(saved.point?.id, 'vku-e');
       expect(saved.availability, isNotEmpty);
       if (mode == 'Đổi') {
         expect(saved.swapFor, 'Đèn bàn');

@@ -415,7 +415,8 @@ class MarketplaceStore extends ChangeNotifier {
       final matchesCategory =
           _selectedCategory == 'Tất cả' ||
           listing.category == _selectedCategory;
-      final matchesDistance = !_withinOneKm || listing.distanceKm <= 1;
+      final matchesDistance =
+          !_withinOneKm || (listing.point?.campusKm ?? double.infinity) <= 1;
       final matchesPrice =
           !_underTwoHundredThousand ||
           listing.exchangeModes.contains(ExchangeMode.giveAway) ||
@@ -434,7 +435,11 @@ class MarketplaceStore extends ChangeNotifier {
 
     switch (_sort) {
       case ListingSort.nearest:
-        result.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+        result.sort(
+          (a, b) => (a.point?.campusKm ?? double.infinity).compareTo(
+            b.point?.campusKm ?? double.infinity,
+          ),
+        );
       case ListingSort.newest:
         result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       case ListingSort.priceLowToHigh:

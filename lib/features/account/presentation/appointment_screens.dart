@@ -1,3 +1,5 @@
+import '../../campus/campus_point.dart';
+import '../../campus/campus_map.dart';
 import '../../../core/theme/appearance.dart';
 
 import 'package:flutter/material.dart';
@@ -22,17 +24,11 @@ class CheckoutScreen extends StatefulWidget {
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  final _form = GlobalKey<FormState>();
-  final _location = TextEditingController(text: 'Sảnh thư viện trường');
+  late String _location = (widget.listing.point ?? CampusPoint.c).label;
   late ExchangeMode _mode = widget.listing.exchangeModes.first;
   String _payment = 'Tiền mặt khi gặp';
   DateTime? _date;
   TimeOfDay? _time;
-  @override
-  void dispose() {
-    _location.dispose();
-    super.dispose();
-  }
 
   String get _when => _date == null || _time == null
       ? 'Chọn ngày và giờ'
@@ -60,7 +56,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   void _review() {
-    if (!_form.currentState!.validate()) return;
     if (_date == null || _time == null) {
       ScaffoldMessenger.of(
         context,
@@ -85,7 +80,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       AppointmentReviewScreen(
         listing: widget.listing,
         mode: modeLabel(_mode),
-        location: _location.text.trim(),
+        location: _location,
         when: _when,
         payment: _mode == ExchangeMode.sell
             ? _payment
@@ -129,18 +124,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         style: Theme.of(context).textTheme.titleMedium,
       ),
       const SizedBox(height: 12),
-      Form(
-        key: _form,
-        child: TextFormField(
-          controller: _location,
-          maxLength: 150,
-          decoration: const InputDecoration(
-            labelText: 'Địa điểm công cộng',
-            prefixIcon: Icon(Icons.location_on_outlined),
-          ),
-          validator: (v) =>
-              v == null || v.trim().length < 5 ? 'Nhập điểm hẹn cụ thể' : null,
-        ),
+      CampusPicker(
+        value: _location,
+        onChanged: (v) => setState(() => _location = v),
       ),
       Card(
         child: ListTile(
@@ -538,6 +524,8 @@ class AppointmentDetailScreen extends StatelessWidget {
         _InfoLine('Người bán', appointment.seller),
         _InfoLine('Hình thức', appointment.mode),
         _InfoLine('Điểm hẹn', appointment.location),
+        if (CampusPoint.named(appointment.location) case final p?)
+          DirectionsButton(p),
         _InfoLine('Thời gian', appointment.when),
         _InfoLine('Thanh toán dự kiến', appointment.payment),
         if (appointment.status == 'scheduled') ...[

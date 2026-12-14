@@ -1,3 +1,4 @@
+import '../../campus/campus_map.dart';
 import '../../../core/widgets/loading_surface.dart';
 import '../../../core/theme/appearance.dart';
 import '../../account/presentation/account_screens.dart';
@@ -429,6 +430,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 ),
               ),
             ),
+            if (listing.point != null) DirectionsButton(listing.point!),
             ListingShelf(
               title: 'Món tương tự',
               items: widget.store.similar(listing).take(10).toList(),

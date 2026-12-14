@@ -44,6 +44,7 @@ class _Repo implements DealRepository {
   @override
   late final _Community community = _Community(uid);
   DealState? result;
+  Fields? changesSent;
   @override
   final String uid;
   @override
@@ -57,6 +58,7 @@ class _Repo implements DealRepository {
   @override
   Future<void> act(Deal d, DealState next, [Fields changes = const {}]) async {
     result = next;
+    changesSent = changes;
   }
 
   @override
@@ -170,6 +172,40 @@ void main() {
       sample(DealState.returning, mode: 'borrow').actions('buyer'),
       isEmpty,
     );
+  });
+  testWidgets('Reschedule a legacy appointment with a shared VKU point', (
+    tester,
+  ) async {
+    final deal = sample(DealState.scheduled);
+    deal.data['meeting'] = Timestamp.fromDate(
+      DateTime.now().add(const Duration(days: 2)),
+    );
+    deal.data['place'] = 'Thư viện';
+    final repo = _Repo(deal);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: ScheduleForm(repo: repo, deal: deal),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Địa điểm cũ'), findsOneWidget);
+    final target = find.text('Bến xe buýt Việt Hàn');
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi lịch'));
+    await tester.pumpAndSettle();
+    expect(repo.result, DealState.proposed);
+    expect(repo.changesSent?['place'], 'Bến xe buýt Việt Hàn');
+    expect(repo.changesSent?['campusPoint'], {
+      'id': 'vku-bus',
+      'latE6': 15973930,
+      'lngE6': 108254210,
+    });
   });
   testWidgets('Người mua thấy lịch đã chốt và vẫn có thể đổi lịch', (
     tester,

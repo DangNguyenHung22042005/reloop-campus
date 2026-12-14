@@ -1,3 +1,5 @@
+import '../../campus/campus_map.dart';
+import '../../campus/campus_point.dart';
 import '../../../core/theme/appearance.dart';
 import '../../../core/widgets/loading_surface.dart';
 
@@ -18,8 +20,10 @@ class SearchScreen extends StatefulWidget {
     required this.store,
     required this.messagingStore,
     required this.reportStore,
+    this.mapTiles = true,
   });
 
+  final bool mapTiles;
   final MarketplaceStore store;
   final MessagingStore messagingStore;
   final ReportStore reportStore;
@@ -30,6 +34,16 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _controller;
+  bool _map = false;
+  CampusPoint? _point;
+  bool _legacy = false;
+  void _select(CampusPoint? point, {bool legacy = false}) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _point = point;
+      _legacy = legacy;
+    });
+  }
 
   @override
   void initState() {
@@ -40,6 +54,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _syncText() {
     if (_controller.text != widget.store.query) {
+      _point = null;
+      _legacy = false;
       _controller.text = widget.store.query;
     }
   }
@@ -53,6 +69,20 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _submitSearch(String value) =>
       widget.store.setQuery(value, addToHistory: true);
+
+  void _openListing(Listing listing) {
+    if (widget.store.query.trim().isNotEmpty) _submitSearch(widget.store.query);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ItemDetailScreen(
+          listing: listing,
+          store: widget.store,
+          messagingStore: widget.messagingStore,
+          reportStore: widget.reportStore,
+        ),
+      ),
+    );
+  }
 
   void _clearSearch() {
     _controller.clear();
@@ -89,7 +119,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 _SortOption(
                   store: widget.store,
                   value: ListingSort.nearest,
-                  label: 'Gần nhất',
+                  label: 'Gần khu C',
                 ),
                 _SortOption(
                   store: widget.store,
@@ -121,24 +151,54 @@ class _SearchScreenState extends State<SearchScreen> {
       child: AnimatedBuilder(
         animation: widget.store,
         builder: (_, _) {
-          final products = widget.store.filteredListings;
+          final results = widget.store.filteredListings;
+          final counts = <CampusPoint, int>{};
+          var legacy = 0;
+          for (final item in results) {
+            final p = item.point;
+            if (p == null) {
+              legacy++;
+            } else {
+              counts[p] = (counts[p] ?? 0) + 1;
+            }
+          }
+          final selected = counts.containsKey(_point) ? _point : null;
+          final showLegacy = _legacy && legacy > 0;
+          final products = (!showLegacy && selected == null)
+              ? results
+              : results.where((item) => item.point == selected).toList();
           return RefreshIndicator(
             onRefresh: widget.store.sync,
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
-                SliverList.list(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                PinnedHeaderSliver(
+                  child: ColoredBox(
+                    color: context.backdrop,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 8, 22, 4),
                       child: Row(
                         children: [
-                          Text(
-                            'Tìm kiếm',
-                            style: Theme.of(context).textTheme.headlineMedium,
+                          Expanded(
+                            child: Text(
+                              'Tìm kiếm',
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
                           ),
-                          const Spacer(),
+                          IconButton.filledTonal(
+                            tooltip: _map ? 'Danh sách' : 'Bản đồ',
+                            icon: Icon(
+                              _map
+                                  ? Icons.view_list_rounded
+                                  : Icons.map_outlined,
+                            ),
+                            onPressed: () {
+                              FocusScope.of(context).unfocus();
+                              setState(() => _map = !_map);
+                              if (_map) widget.store.requireCatalog();
+                            },
+                          ),
                           IconButton(
                             tooltip: 'Sắp xếp',
                             onPressed: _openSort,
@@ -150,6 +210,10 @@ class _SearchScreenState extends State<SearchScreen> {
                         ],
                       ),
                     ),
+                  ),
+                ),
+                SliverList.list(
+                  children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
                       child: TextField(
@@ -238,7 +302,10 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: widget.store.resetSearchAndFilters,
+                            onPressed: () {
+                              _select(null);
+                              widget.store.resetSearchAndFilters();
+                            },
                             child: const Text('Xóa lọc'),
                           ),
                         ],
@@ -251,7 +318,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         children: [
                           _FilterChip(
-                            label: 'Trong 1 km',
+                            label: '1 km từ khu C',
                             selected: widget.store.withinOneKm,
                             onTap: widget.store.toggleWithinOneKm,
                             selectedColor: AppColors.blue,
@@ -271,6 +338,127 @@ class _SearchScreenState extends State<SearchScreen> {
                         ],
                       ),
                     ),
+                    if (!_map && (showLegacy || selected != null))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: InputChip(
+                            label: Text(selected?.label ?? 'Chưa có ghim'),
+                            onDeleted: () => _select(null),
+                          ),
+                        ),
+                      ),
+                    if (_map)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Bản đồ VKU',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const Text(
+                              'Chạm ghim số để xem tin. Ghim chữ là điểm chưa có tin phù hợp.',
+                            ),
+                            const SizedBox(height: 8),
+                            CampusMap(
+                              tiles: widget.mapTiles,
+                              points: {
+                                for (final p in CampusPoint.values)
+                                  p: counts[p] ?? 0,
+                              },
+                              selected: selected,
+                              onSelect: (p) {
+                                _select(p);
+
+                                showModalBottomSheet<void>(
+                                  context: context,
+                                  showDragHandle: true,
+                                  useSafeArea: true,
+                                  builder: (sheet) => ListenableBuilder(
+                                    listenable: widget.store,
+                                    builder: (_, _) {
+                                      final current = widget
+                                          .store
+                                          .filteredListings
+                                          .where((i) => i.point == p)
+                                          .toList();
+                                      return ListView(
+                                        shrinkWrap: true,
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          0,
+                                          16,
+                                          24,
+                                        ),
+                                        children: [
+                                          Text(
+                                            p.label,
+                                            style: Theme.of(sheet)
+                                                .textTheme
+                                                .titleLarge,
+                                          ),
+                                          DirectionsButton(p),
+                                          if (current.isEmpty)
+                                            const Text(
+                                              'Không còn tin tại đây.',
+                                            ),
+                                          for (final listing in current)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 10,
+                                              ),
+                                              child: ListingListCard(
+                                                listing: listing,
+                                                store: widget.store,
+                                                onTap: () {
+                                                  Navigator.pop(sheet);
+                                                  _openListing(listing);
+                                                },
+                                              ),
+                                            ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                );
+                              },
+                            ),
+                            if (counts.isEmpty && legacy > 0)
+                              const Text(
+                                'Các tin này chỉ có địa chỉ chữ. Chưa thể đặt ghim trên bản đồ.',
+                              ),
+                            Wrap(
+                              spacing: 6,
+                              children: [
+                                ChoiceChip(
+                                  label: Text('Tất cả (${results.length})'),
+                                  selected: selected == null && !showLegacy,
+                                  onSelected: (_) => _select(null),
+                                ),
+                                for (final entry in counts.entries)
+                                  ChoiceChip(
+                                    label: Text(
+                                      '${entry.key.label} (${entry.value})',
+                                    ),
+                                    selected: selected == entry.key,
+                                    onSelected: (_) => _select(entry.key),
+                                  ),
+                                if (legacy > 0)
+                                  ChoiceChip(
+                                    label: Text('Chưa có ghim ($legacy)'),
+                                    selected: showLegacy,
+                                    onSelected: (_) =>
+                                        _select(null, legacy: true),
+                                  ),
+                              ],
+                            ),
+                            if (selected != null) DirectionsButton(selected),
+                          ],
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(22, 10, 22, 8),
                       child: Row(
@@ -325,21 +513,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         child: ListingListCard(
                           listing: listing,
                           store: widget.store,
-                          onTap: () {
-                            if (widget.store.query.trim().isNotEmpty) {
-                              _submitSearch(widget.store.query);
-                            }
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => ItemDetailScreen(
-                                  listing: listing,
-                                  store: widget.store,
-                                  messagingStore: widget.messagingStore,
-                                  reportStore: widget.reportStore,
-                                ),
-                              ),
-                            );
-                          },
+                          onTap: () => _openListing(listing),
                         ),
                       );
                     },
@@ -371,7 +545,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   String _sortLabel(ListingSort sort) => switch (sort) {
     ListingSort.relevant => 'Phù hợp nhất',
-    ListingSort.nearest => 'Gần nhất',
+    ListingSort.nearest => 'Gần khu C',
     ListingSort.newest => 'Mới đăng',
     ListingSort.priceLowToHigh => 'Giá thấp nhất',
     ListingSort.priceHighToLow => 'Giá cao nhất',

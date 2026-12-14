@@ -180,6 +180,10 @@ async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
   console.log('PASS report queue, privacy, privileged review limited to emulator');
 }
 
+function campus(lat = 15974230) {
+  return {mapValue:{fields:{id:{stringValue:'vku-c'},latE6:{integerValue:String(lat)},lngE6:{integerValue:'108253040'}}}};
+}
+
 async function verifyDeals(seller,b,c,template,track=()=>{}) {
  const random=()=>require('node:crypto').randomBytes(10).toString('hex');
  const str=stringValue=>({stringValue}),num=v=>({integerValue:String(v)}),time=hours=>({timestampValue:new Date(Date.now()+hours*3600000).toISOString()});
@@ -235,10 +239,13 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
  assert.deepEqual(results.sort(),[200,403]);
  const winner=x.data.state.stringValue==='accepted'?x:y;
  await commit(seller,seed,403);
- await act(winner,winner.u,'proposed',schedule());
+ const pointMeeting = {...schedule(), place:str('Khu C · VKU'),campusPoint:campus()};
+ await act(winner,winner.u,'proposed',{...pointMeeting,campusPoint:campus(1)},403);
+ await act(winner,winner.u,'proposed',pointMeeting);
+ for(const u of [winner.u,seller]) assert.deepEqual((await read('deals/'+winner.id,u)).campusPoint,campus());
  await act(winner,winner.u,'scheduled',{},403);
  await act(winner,seller,'scheduled');
- await act(winner,seller,'proposed',{...schedule(),place:str('KTX')});
+ await act(winner,seller,'proposed',{...schedule(),place:str('KTX'),campusPoint:{nullValue:null}});
  await act(winner,winner.u,'scheduled');
  await act(winner,winner.u,'cancelled');
  assert.equal((await read(item,seller)).published.booleanValue,true);
@@ -448,6 +455,15 @@ async function main() {
       score: { integerValue: '4' },
     } } },
   });
+  const mapped = structuredClone(ownedListing);
+  mapped.update.fields.campusPoint=campus();
+  await commit(recovered,mapped,403);
+  mapped.update.fields.location.stringValue='Khu C · VKU';
+  await commit(recovered,mapped);
+  assert.deepEqual((await (await readDocument(listingPath,other)).json()).fields.campusPoint,campus());
+  mapped.update.fields.campusPoint=campus(1);
+  await commit(recovered,mapped,403);
+  console.log('PASS shared VKU listing, denied mismatched label and arbitrary coordinates');
   const photoTest = structuredClone(ownedListing);
   for(const [source,expected] of [
     ['file:///sdcard/test.jpg',403],
