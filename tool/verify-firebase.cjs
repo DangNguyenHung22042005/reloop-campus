@@ -273,7 +273,45 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
  const pair=feedback(z,b,seller,'buyer');
  await commit(b,pair,403);
  const stale=structuredClone(z);
- await act(z,b,'completed');
+ const code=()=>require('node:crypto').randomBytes(24).toString('hex');
+ const proof=value=>({handoffCode:str(value)});
+ async function issue(d,user,value=code(),status=200){
+   const paths=['deals/'+d.id+'/handoff/current','deals/'+d.id+'/tickets/'+value];
+   const writes=paths.map((path,i)=>{
+     track(path);
+     const w=writeDocument(path,i?{}:{code:value},['at']);
+     w.update.fields.rev=d.data.rev;
+     return w;
+   });
+   await commit(user,writes,status);
+   return value;
+ }
+ const path='deals/'+z.id;
+ await issue(z,b,code(),403);
+ await issue(z,c,code(),403);
+ const old=await issue(z,seller);
+ await readDocument(path+'/handoff/current',b,403);
+ await readDocument(path+'/tickets/'+old,c,403);
+ await readDocument(path+'/tickets/'+old,b);
+ await request(firestore+'/'+path+'/tickets',{headers:b.firestore},403);
+ if(firestore.startsWith('http://127.0.0.1:8080/')){
+   const aged=writeDocument(path+'/handoff/current',{code:old},[]);
+   aged.update.fields.rev=z.data.rev;aged.update.fields.at=time(-1);
+   await request(firestore+':commit',postJson({writes:[aged]},{Authorization:'Bearer owner'}));
+   await act(z,b,'completed',proof(old),403);
+ }
+ const live=await issue(z,seller);
+ await issue(z,seller,old,403);
+ await readDocument(path+'/tickets/'+old,b,403);
+ await act(z,b,'completed',proof(old),403);
+ await act(z,b,'completed',proof(code()),403);
+ await act(z,c,'completed',proof(live),403);
+ await act(z,seller,'completed',proof(live),403);
+ await act(z,b,'completed',proof(live),403,true);
+ await act(z,b,'completed',proof(live));
+ await act(stale,b,'completed',proof(live),403);
+ await issue(z,seller,code(),403);
+ console.log('PASS QR ownership, exact get, expiry fixture, rotation, one-time receipt');
  await act(stale,b,'completed',{},403);
  await commit(b,pair[0],403);
  await commit(b,pair[1],403);
@@ -319,8 +357,19 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
   await act(d,seller,'scheduled');
   await act(d,seller,'handed');
   if(mode==='borrow'){
-    await act(d,b,'borrowed');await act(d,b,'returning');await act(d,b,'returned',{},403);await act(d,seller,'returned');
+    const loan=await issue(d,seller);await act(d,b,'borrowed',proof(loan));await commit(b,feedback(d,b,seller,'buyer'),403);await act(d,b,'returning');await act(d,b,'returned',{},403);await act(d,seller,'returned');
     assert.equal((await read(item,seller)).published.booleanValue,true);
+  }else if(mode==='giveAway'){
+    const key=await issue(d,seller);
+    const contenders=[structuredClone(d),structuredClone(d),structuredClone(d)];
+    const race=await Promise.all(contenders.map((copy,i)=>act(copy,b,'completed',i===0?{}:proof(key),0)));
+    assert.equal(race.filter(status=>status===200).length,1,JSON.stringify(race));
+    assert.ok(race.every(status=>[200,403,409].includes(status)),JSON.stringify(race));
+    await act(d,b,'completed',proof(key),403);
+    const final=await read('deals/'+d.id,b);
+    assert.equal(final.state.stringValue,'completed');
+    assert.equal(+final.rev.integerValue,+d.data.rev.integerValue+1);
+    console.log('PASS QR vs QR vs manual race');
   }else await act(d,b,'completed');
  }
  await publish('sell');

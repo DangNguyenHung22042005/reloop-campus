@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:reloop_campus/features/deals/community.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -65,7 +67,122 @@ class _Repo implements DealRepository {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+class _QrRepo extends _Repo {
+  _QrRepo(super.deal, {required super.uid});
+  final updates = StreamController<Deal>.broadcast();
+  var age = Duration.zero;
+  var calls = 0;
+  @override
+  Stream<Deal> watch(String id) => updates.stream;
+  @override
+  Future<HandoffTicket> issueQr(Deal d) async =>
+      HandoffTicket('a' * 48, DateTime.now().subtract(age));
+  @override
+  Future<HandoffTicket> checkQr(Deal d, String raw) async {
+    if (HandoffTicket.parse(raw) == null) throw const FormatException();
+    return issueQr(d);
+  }
+
+  @override
+  Future<void> act(Deal d, DealState next, [Fields changes = const {}]) async {
+    calls++;
+    await super.act(d, next, changes);
+    updates.add(
+      Deal(d.id, {
+        ...d.data,
+        ...changes,
+        'state': next.name,
+        'event': 'receipt-1',
+      }),
+    );
+  }
+}
+
 void main() {
+  test('Opaque versioned QR and expiry boundary', () {
+    final ticket = HandoffTicket('a' * 48, DateTime(2026));
+    expect(HandoffTicket.parse(ticket.payload), ticket.code);
+    for (final bad in [
+      ticket.code,
+      '${ticket.payload}/',
+      ticket.payload.substring(1),
+      HandoffTicket.prefix + 'z' * 48,
+    ]) {
+      expect(HandoffTicket.parse(bad), isNull);
+    }
+    expect(
+      ticket.remaining(ticket.issued.add(const Duration(seconds: 120))),
+      0,
+    );
+  });
+  testWidgets('Seller can replace expired QR on a small phone', (t) async {
+    await t.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final repo = _QrRepo(sample(DealState.handed), uid: 'seller')
+      ..age = const Duration(minutes: 3);
+    addTearDown(repo.updates.close);
+    await t.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: HandoffScreen(repo, repo.deal)),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Mã đã hết hạn'), findsOneWidget);
+    repo.age = Duration.zero;
+    await t.tap(find.text('Tạo mã mới'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Mã còn hiệu lực'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+    'Wrong scan, retry, explicit confirmation, double tap and receipt',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final repo = _QrRepo(
+        sample(DealState.handed, mode: 'borrow'),
+        uid: 'buyer',
+      );
+      addTearDown(repo.updates.close);
+      late ValueChanged<String> scan;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: HandoffScreen(
+            repo,
+            repo.deal,
+            scanner: (callback) {
+              scan = callback;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      scan('not a ticket');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Quét lại'));
+      await t.pumpAndSettle();
+      scan(HandoffTicket.prefix + 'a' * 48);
+      await t.pumpAndSettle();
+      expect(repo.calls, 0);
+      final confirm = find.text('Xác nhận đã nhận món');
+      await t.scrollUntilVisible(confirm, 160);
+      await t.pumpAndSettle();
+      await t.tap(confirm);
+      await t.tap(confirm);
+      await t.pumpAndSettle();
+      expect(repo.calls, 1);
+      expect(repo.result, DealState.borrowed);
+      expect(repo.changesSent?['handoffCode'], 'a' * 48);
+      expect(find.text('Giao nhận thành công'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('Xem biên nhận'), 120);
+      await t.tap(find.text('Xem biên nhận'));
+      await t.pumpAndSettle();
+      expect(find.text('Biên nhận giao nhận'), findsOneWidget);
+      await t.scrollUntilVisible(find.textContaining('receipt-1'), 120);
+      expect(find.textContaining('receipt-1'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('Gửi đánh giá một lần và mở lại giao dịch', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
