@@ -829,7 +829,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
         children: [
           if (chat is CloudMessagingStore)
-            WantedEntry(widget.market, alerts: true),
+            WantedEntry(
+              widget.market,
+              alerts: true,
+              actions: (chat: widget.chat, reports: widget.reports),
+            ),
           if (chat is CloudMessagingStore)
             ListTile(
               tileColor: context.panel(AppColors.lavender),

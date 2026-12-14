@@ -14,6 +14,7 @@ class ProductPhoto extends StatelessWidget {
     this.borderRadius = 18,
     this.backgroundColor = AppColors.mint,
     this.fit = BoxFit.cover,
+    this.fallback,
   });
 
   final String imageUrl;
@@ -22,6 +23,7 @@ class ProductPhoto extends StatelessWidget {
   final double borderRadius;
   final Color backgroundColor;
   final BoxFit fit;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) {
@@ -40,13 +42,18 @@ class ProductPhoto extends StatelessWidget {
           width: width,
           height: height,
           fit: fit,
-          errorBuilder: (_, _, _) => SizedBox(
-            width: width,
-            height: height,
-            child: const Center(
-              child: Icon(Icons.inventory_2_outlined, color: AppColors.forest),
-            ),
-          ),
+          errorBuilder: (_, _, _) =>
+              fallback ??
+              SizedBox(
+                width: width,
+                height: height,
+                child: const Center(
+                  child: Icon(
+                    Icons.inventory_2_outlined,
+                    color: AppColors.forest,
+                  ),
+                ),
+              ),
         ),
       ),
     );

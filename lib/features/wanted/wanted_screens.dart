@@ -1,3 +1,7 @@
+import '../messaging/application/messaging_store.dart';
+import '../safety/application/report_store.dart';
+import '../marketplace/presentation/item_detail_screen.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -30,9 +34,17 @@ String _summary(Want w) => [
   'Đến ${_date(w.expires.subtract(const Duration(seconds: 1)))}',
 ].join(' · ');
 
+typedef WantedActions = ({MessagingStore chat, ReportStore reports});
+
 class WantedEntry extends StatefulWidget {
-  const WantedEntry(this.market, {super.key, this.alerts = false});
+  const WantedEntry(
+    this.market, {
+    super.key,
+    required this.actions,
+    this.alerts = false,
+  });
   final MarketplaceStore market;
+  final WantedActions actions;
   final bool alerts;
   @override
   State<WantedEntry> createState() => _WantedEntryState();
@@ -46,7 +58,7 @@ class _WantedEntryState extends State<WantedEntry> {
   Widget build(BuildContext context) {
     final enabled =
         AccountStore.instance.extraNotifications['suggestions'] ?? true;
-    void go() => _open(context, _Board(repo, widget.market));
+    void go() => _open(context, _Board(repo, widget.market, widget.actions));
     if (!widget.alerts) {
       return Card(
         margin: const EdgeInsets.only(bottom: 18),
@@ -96,8 +108,10 @@ class _WantedEntryState extends State<WantedEntry> {
                           ),
                           title: Text('$count món phù hợp với “${w.title}”'),
                           subtitle: const Text('Xem đề xuất và tin phù hợp'),
-                          onTap: () =>
-                              _open(context, _Detail(repo, widget.market, w)),
+                          onTap: () => _open(
+                            context,
+                            _Detail(repo, widget.market, w, widget.actions),
+                          ),
                         ),
                       );
                     },
@@ -111,9 +125,10 @@ class _WantedEntryState extends State<WantedEntry> {
 }
 
 class _Board extends StatefulWidget {
-  const _Board(this.repo, this.market);
+  const _Board(this.repo, this.market, this.actions);
   final WantedStore repo;
   final MarketplaceStore market;
+  final WantedActions actions;
   @override
   State<_Board> createState() => _BoardState();
 }
@@ -223,7 +238,12 @@ class _BoardState extends State<_Board> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _open(
                           context,
-                          _Detail(widget.repo, widget.market, w),
+                          _Detail(
+                            widget.repo,
+                            widget.market,
+                            w,
+                            widget.actions,
+                          ),
                         ),
                       ),
                     ),
@@ -397,9 +417,10 @@ class _WantedFormState extends State<WantedForm> {
 }
 
 class _Detail extends StatefulWidget {
-  const _Detail(this.repo, this.market, this.original);
+  const _Detail(this.repo, this.market, this.original, this.actions);
   final WantedStore repo;
   final MarketplaceStore market;
+  final WantedActions actions;
   final Want original;
   @override
   State<_Detail> createState() => _DetailState();
@@ -477,7 +498,7 @@ class _DetailState extends State<_Detail> {
         children: [
           Row(
             children: [
-              ProductPhoto(imageUrl: l.thumbnail, width: 72, height: 76),
+              WantedPhoto(l, widget.market, widget.actions),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -653,5 +674,37 @@ class _DetailState extends State<_Detail> {
   );
 }
 
-void openWantedDetail(BuildContext context, MarketplaceStore market, Want w) =>
-    _open(context, _Detail(WantedStore(market.currentSeller.id), market, w));
+void openWantedDetail(
+  BuildContext context,
+  MarketplaceStore market,
+  Want w,
+  WantedActions actions,
+) => _open(
+  context,
+  _Detail(WantedStore(market.currentSeller.id), market, w, actions),
+);
+
+class WantedPhoto extends StatelessWidget {
+  const WantedPhoto(this.item, this.market, this.actions, {super.key});
+  final Listing item;
+  final MarketplaceStore market;
+  final WantedActions actions;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Xem chi tiết ${item.title}',
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => _open(
+        context,
+        ItemDetailScreen(
+          listing: item,
+          store: market,
+          messagingStore: actions.chat,
+          reportStore: actions.reports,
+        ),
+      ),
+      child: ProductPhoto(imageUrl: item.thumbnail, width: 72, height: 76),
+    ),
+  );
+}

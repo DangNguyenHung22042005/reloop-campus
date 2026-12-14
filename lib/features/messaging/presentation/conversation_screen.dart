@@ -1,3 +1,6 @@
+import '../../../core/widgets/v2_components.dart';
+import '../../marketplace/presentation/seller_profile_screen.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -384,6 +387,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   child: Text('${chat.error} Thử lại'),
                 ),
               _ConversationHeader(
+                onProfile: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SellerProfileScreen(
+                      seller: conversation.participant,
+                      store: widget.marketplaceStore,
+                      messagingStore: widget.messagingStore,
+                      reportStore: widget.reportStore,
+                    ),
+                  ),
+                ),
                 conversation: conversation,
                 onBack: () => Navigator.of(context).pop(),
                 onMore: () => _showMore(conversation),
@@ -548,7 +561,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
 }
 
 class _ConversationHeader extends StatelessWidget {
+  final VoidCallback onProfile;
   const _ConversationHeader({
+    required this.onProfile,
     required this.conversation,
     required this.onBack,
     required this.onMore,
@@ -572,32 +587,50 @@ class _ConversationHeader extends StatelessWidget {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
         ),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                conversation.participant.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                conversation.isBlocked
-                    ? 'Đã chặn'
-                    : typing
-                    ? 'Đang nhập…'
-                    : conversation.participant.verified
-                    ? 'Đã xác minh'
-                    : 'Thành viên ReLoop',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: conversation.isBlocked
-                      ? context.alertTone
-                      : context.palette.onSurfaceVariant,
+          child: InkWell(
+            onTap: onProfile,
+            borderRadius: BorderRadius.circular(16),
+            child: Row(
+              children: [
+                V2Avatar(
+                  label: conversation.participant.initials,
+                  imageUrl: conversation.participant.avatarUrl,
+                  size: 40,
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        conversation.participant.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        conversation.isBlocked
+                            ? 'Đã chặn'
+                            : typing
+                            ? 'Đang nhập…'
+                            : conversation.participant.verified
+                            ? 'Đã xác minh'
+                            : 'Thành viên ReLoop',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: conversation.isBlocked
+                              ? context.alertTone
+                              : context.palette.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         if (search != null)

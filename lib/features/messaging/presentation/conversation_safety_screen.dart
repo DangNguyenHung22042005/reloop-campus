@@ -1,3 +1,4 @@
+import '../../../core/widgets/v2_components.dart';
 import '../../../core/theme/appearance.dart';
 
 import 'package:flutter/material.dart';
@@ -157,16 +158,10 @@ class _ConversationSafetyScreenState extends State<ConversationSafetyScreen> {
                       ),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            radius: 28,
-                            backgroundColor: context.panel(AppColors.blueSoft),
-                            child: Text(
-                              participant.initials,
-                              style: TextStyle(
-                                color: context.palette.primary,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
+                          V2Avatar(
+                            label: participant.initials,
+                            imageUrl: participant.avatarUrl,
+                            size: 56,
                           ),
                           const SizedBox(width: 14),
                           Expanded(

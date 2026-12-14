@@ -22,7 +22,7 @@ class CloudMessagingStore extends MessagingStore {
       db.collection('users').doc(currentUserId);
   final _subscriptions = <StreamSubscription>[];
   final _profiles = <String, Seller>{};
-  final _loading = <String>{};
+  final _watchedPeers = <String>{};
   final _blocked = <String>{};
   final _prefs = <String, ChatFields>{};
   final _meta = <String, ChatFields>{};
@@ -69,6 +69,7 @@ class CloudMessagingStore extends MessagingStore {
       sub.cancel();
     }
     _subscriptions.clear();
+    _watchedPeers.clear();
     void listen(
       Query<ChatFields> query,
       void Function(List<QueryDocumentSnapshot<ChatFields>>) update,
@@ -146,8 +147,8 @@ class CloudMessagingStore extends MessagingStore {
         }
         _meta[d.id] = data;
         final peer = _peer(d.data());
-        if (!_profiles.containsKey(peer) && _loading.add(peer)) {
-          unawaited(_profile(peer));
+        if (_watchedPeers.add(peer)) {
+          _watchProfile(peer);
         }
         if (_views.containsKey(d.id) && !_listeners.containsKey(d.id)) {
           _listen(d.id);
@@ -162,15 +163,24 @@ class CloudMessagingStore extends MessagingStore {
 
   String _peer(ChatFields data) =>
       (data['members'] as List).firstWhere((v) => v != currentUserId) as String;
-  Future<void> _profile(String peer) async {
-    try {
-      final data =
-          (await db.collection('publicProfiles').doc(peer).get()).data() ?? {};
-      _profiles[peer] = _person(peer, data);
-      _refresh();
-    } catch (_) {
-      _loading.remove(peer);
-    }
+  void _watchProfile(String peer) {
+    _subscriptions.add(
+      db
+          .collection('publicProfiles')
+          .doc(peer)
+          .snapshots()
+          .listen(
+            (doc) {
+              if (_closed) return;
+              _profiles[peer] = _person(peer, doc.data() ?? {});
+              _refresh();
+            },
+            onError: (_) {
+              _profiles.remove(peer);
+              _refresh();
+            },
+          ),
+    );
   }
 
   Seller _person(String peer, ChatFields data) {
@@ -225,8 +235,8 @@ class CloudMessagingStore extends MessagingStore {
     }
     for (final peer in _blocked) {
       if (rooms.any((c) => c.participant.id == peer)) continue;
-      if (!_profiles.containsKey(peer) && _loading.add(peer)) {
-        unawaited(_profile(peer));
+      if (_watchedPeers.add(peer)) {
+        _watchProfile(peer);
       }
     }
     for (var i = 0; i < rooms.length; i++) {
@@ -266,7 +276,7 @@ class CloudMessagingStore extends MessagingStore {
     final id = '${listing.id}_${currentUserId}_$peer';
     final existing = conversationById(id);
     if (existing != null) return existing;
-    _profiles[peer] = listing.seller;
+    _profiles.putIfAbsent(peer, () => listing.seller);
     final c = Conversation(
       id: id,
       listingId: listing.id,

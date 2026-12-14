@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../wanted/wanted_screens.dart';
 import '../../messaging/application/cloud_messaging_store.dart';
 import '../../../core/widgets/loading_surface.dart';
@@ -59,7 +61,7 @@ class HomeScreen extends StatelessWidget {
       animation: store,
       builder: (context, _) {
         final featured = store.homePage;
-        final spotlight = featured.isEmpty ? null : featured.first;
+        final slides = featured.take(5).toList();
         final picks = store.forYou.take(4).toList();
         final cards = featured.where((i) => !picks.contains(i)).toList();
         void open(Listing item, String tag) =>
@@ -84,18 +86,22 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              if (spotlight == null && store.busy && !store.syncFailed) ...[
+              if (slides.isEmpty && store.busy && !store.syncFailed) ...[
                 const LoadingSurface(height: 196),
                 const SizedBox(height: 20),
               ],
-              if (spotlight != null) ...[
+              if (slides.isNotEmpty) ...[
                 _Spotlight(
-                  listing: spotlight,
-                  onTap: () => _openDetail(context, spotlight, spotlight: true),
+                  slides: slides,
+                  onTap: (item) => _openDetail(context, item, spotlight: true),
                 ),
                 const SizedBox(height: 20),
               ],
-              if (messagingStore is CloudMessagingStore) WantedEntry(store),
+              if (messagingStore is CloudMessagingStore)
+                WantedEntry(
+                  store,
+                  actions: (chat: messagingStore, reports: reportStore),
+                ),
               Text(
                 'Lướt theo danh mục',
                 style: Theme.of(context).textTheme.titleLarge,
@@ -337,11 +343,78 @@ class HomeScreen extends StatelessWidget {
   );
 }
 
-class _Spotlight extends StatelessWidget {
-  const _Spotlight({required this.listing, required this.onTap});
+class _Spotlight extends StatefulWidget {
+  const _Spotlight({required this.slides, required this.onTap});
+  final List<Listing> slides;
+  final ValueChanged<Listing> onTap;
+  @override
+  State<_Spotlight> createState() => _SpotlightState();
+}
 
-  final Listing listing;
-  final VoidCallback onTap;
+class _SpotlightState extends State<_Spotlight> with WidgetsBindingObserver {
+  final pages = PageController(keepPage: false);
+  int index = 0;
+  int direction = 1;
+  Timer? timer;
+  bool enabled = false, foreground = true, dragging = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    enabled =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    schedule();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    foreground = state == AppLifecycleState.resumed;
+    schedule();
+  }
+
+  @override
+  void didUpdateWidget(_Spotlight old) {
+    super.didUpdateWidget(old);
+    if (old.slides.length != widget.slides.length) {
+      index = index.clamp(0, widget.slides.length - 1);
+      schedule();
+    }
+  }
+
+  void schedule() {
+    timer?.cancel();
+    if (!enabled || !foreground || dragging || widget.slides.length < 2) return;
+    timer = Timer(const Duration(seconds: 5), () {
+      if (!mounted || !pages.hasClients) return;
+      if (pages.position.isScrollingNotifier.value) {
+        schedule();
+        return;
+      }
+      if (index == 0) direction = 1;
+      if (index == widget.slides.length - 1) direction = -1;
+      pages.animateToPage(
+        index + direction,
+        duration: const Duration(milliseconds: 460),
+        curve: Curves.easeInOutCubic,
+      );
+      schedule();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    timer?.cancel();
+    pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Card(
@@ -350,7 +423,7 @@ class _Spotlight extends StatelessWidget {
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
-      onTap: onTap,
+      onTap: () => widget.onTap(widget.slides[index]),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
@@ -393,11 +466,43 @@ class _Spotlight extends StatelessWidget {
               ),
               child: AspectRatio(
                 aspectRatio: .8,
-                child: Hero(
-                  tag: 'spotlight-${listing.id}',
-                  child: ProductPhoto(
-                    imageUrl: listing.thumbnail,
-                    borderRadius: 17,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(17),
+                  child: Listener(
+                    onPointerDown: (_) {
+                      dragging = true;
+                      schedule();
+                    },
+                    onPointerUp: (_) {
+                      dragging = false;
+                      schedule();
+                    },
+                    onPointerCancel: (_) {
+                      dragging = false;
+                      schedule();
+                    },
+                    child: PageView.builder(
+                      controller: pages,
+                      itemCount: widget.slides.length,
+                      onPageChanged: (i) {
+                        if (i < widget.slides.length) {
+                          index = i;
+                        }
+                      },
+                      itemBuilder: (context, i) {
+                        final item = widget.slides[i];
+                        return Semantics(
+                          label: item.title,
+                          child: Hero(
+                            tag: 'spotlight-${item.id}',
+                            child: ProductPhoto(
+                              imageUrl: item.thumbnail,
+                              borderRadius: 0,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),

@@ -1,3 +1,5 @@
+import 'package:reloop_campus/features/marketplace/presentation/seller_profile_screen.dart';
+import 'package:reloop_campus/core/widgets/v2_components.dart';
 import 'package:reloop_campus/features/messaging/application/cloud_messaging_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +81,52 @@ class _Advanced extends _Chat implements CloudMessagingStore {
 }
 
 void main() {
+  testWidgets('Failed avatar uses initial instead of product placeholder', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: V2Avatar(label: 'Maya', imageUrl: 'assets/nonexistent.webp'),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('M'), findsOneWidget);
+  });
+  testWidgets('Both chat header avatar and name open peer profile', (t) async {
+    final market = MarketplaceStore(
+      MockListingRepository(),
+      seller: () => MockListingRepository.linh,
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: ConversationScreen(
+          conversationId: 'conversation-maya-lamp',
+          messagingStore: _Chat(),
+          marketplaceStore: market,
+          reportStore: ReportStore(),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    for (final target in [
+      find.byType(V2Avatar).first,
+      find.text('Maya Chen').first,
+    ]) {
+      await t.tap(target);
+      await t.pumpAndSettle();
+      expect(
+        t
+            .widget<SellerProfileScreen>(find.byType(SellerProfileScreen))
+            .seller
+            .id,
+        MockListingRepository.maya.id,
+      );
+      Navigator.pop(t.element(find.byType(SellerProfileScreen)));
+      await t.pumpAndSettle();
+    }
+  });
   test('Tìm chữ có dấu, không dấu và emoji trong chat', () {
     expect(chatTextMatches('Hẹn ở Đà Nẵng', 'hen o da nang'), isTrue);
     expect(chatTextMatches('Hẹn ở Đà Nẵng', 'HẸN'), isTrue);

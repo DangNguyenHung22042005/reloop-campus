@@ -1,3 +1,4 @@
+import '../../../core/widgets/v2_components.dart';
 import '../../../core/theme/appearance.dart';
 
 import 'package:flutter/material.dart';
@@ -215,25 +216,10 @@ class _ConversationTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: conversation.unreadCount > 0
-                    ? context.panel(AppColors.blueSoft)
-                    : context.panel(AppColors.greenSoft),
-                child: Text(
-                  conversation.participant.initials,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: conversation.unreadCount > 0
-                        ? context.palette.primary
-                        : context.positive,
-                  ),
-                ),
-              ),
-            ],
+          V2Avatar(
+            label: conversation.participant.initials,
+            imageUrl: conversation.participant.avatarUrl,
+            size: 56,
           ),
           const SizedBox(width: 13),
           Expanded(
