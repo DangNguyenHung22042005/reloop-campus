@@ -17,7 +17,11 @@ import '../account/presentation/appointment_screens.dart';
 import '../marketplace/domain/marketplace_models.dart';
 import 'deal_repository.dart';
 import 'community.dart';
+
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 part 'community_screens.dart';
+part 'handoff_screens.dart';
 
 Widget _glyph(String name, {bool light = false}) => SvgPicture.asset(
   'assets/deals/$name.svg',
@@ -801,6 +805,23 @@ class _DealDetailState extends State<DealDetail> {
             uid: other,
             role: uid == d.buyer ? 'Người đăng' : 'Người đề nghị',
           ),
+          if (d.state == DealState.handed)
+            _Tile(
+              uid == d.seller ? 'Tạo QR giao nhận' : 'Quét QR nhận món',
+              uid == d.seller ? 'Đưa mã cho người nhận tại điểm hẹn.' : 'Quét và đối chiếu trước khi xác nhận. Bạn vẫn có thể nhận thủ công.',
+              icon: Icons.qr_code_scanner,
+              color: AppColors.lime,
+              tap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => HandoffScreen(widget.repo, d),
+                ),
+              ),
+            ),
+          if (d.state == DealState.scheduled)
+            const Text(
+              'Sau khi chủ món chọn “Tôi đã giao”, hai bên có thể dùng QR hoặc xác nhận thủ công.',
+            ),
           _FeedbackActions(repo: widget.repo, deal: d),
           if (d.data['note'] != '' && d.mode != ExchangeMode.swap)
             _Tile('Lời nhắn', d.data['note'], color: AppColors.lavender),
@@ -885,6 +906,21 @@ class _DealDetailState extends State<DealDetail> {
               if (!s.hasData) return const LoadingSurface();
               return Column(
                 children: [
+                  for (final event in s.data!)
+                    if (event.state == DealState.completed ||
+                        event.state == DealState.borrowed)
+                      _Tile(
+                        'Biên nhận giao nhận',
+                        event.data.containsKey('handoffCode')
+                            ? 'Xác nhận bằng QR'
+                            : 'Xác nhận thủ công',
+                        icon: Icons.receipt_long,
+                        color: AppColors.mint,
+                        tap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => _receipt(event)),
+                        ),
+                      ),
                   for (final e in s.data!)
                     _Tile(
                       '${e.actor == uid ? 'Bạn' : 'Đối tác'} · ${e.state.label}',

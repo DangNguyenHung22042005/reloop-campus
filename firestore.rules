@@ -361,6 +361,40 @@ service cloud.firestore {
         || (o.state == 'returning' && owns(d.members[1]) && d.state == 'returned')
         || (o.state in ['accepted','scheduled','proposed'] && d.state == 'cancelled');
     }
+    // The owner rotates a private pointer and creates an immutable ticket together.
+    // Only the exact scanned path is readable. Leaving handed consumes all tickets.
+    function activePath() {
+      return /databases/$(database)/documents/deals/$(id)/handoff/current;
+    }
+    function ticketPath(code) {
+      return /databases/$(database)/documents/deals/$(id)/tickets/$(code);
+    }
+    function issuing(d) {
+      let deal = get(dealPath(id)).data;
+      return owns(deal.members[1]) && deal.state == 'handed'
+        && d.at == request.time && d.rev == deal.rev;
+    }
+    match /handoff/current {
+      allow get: if owns(get(dealPath(id)).data.members[1]);
+      allow create, update: if issuing(request.resource.data)
+        && request.resource.data.keys().hasOnly(['code','rev','at'])
+        && request.resource.data.code.matches('[0-9a-f]{48}')
+        && !exists(ticketPath(request.resource.data.code))
+        && getAfter(ticketPath(request.resource.data.code)).data.at == request.time;
+    }
+    match /tickets/{code} {
+      allow create: if issuing(request.resource.data)
+        && request.resource.data.keys().hasOnly(['rev','at'])
+        && getAfter(activePath()).data.code == code
+        && getAfter(activePath()).data.at == request.time;
+      allow get: if member(get(dealPath(id)).data) && get(activePath()).data.code == code;
+    }
+    function validScan(o,d,changes) {
+      let active = get(activePath()).data;
+      return o.state == 'handed' && changes.hasOnly(['state','actor','at','event','rev','handoffCode'])
+        && d.handoffCode == active.code && active.rev == o.rev
+        && request.time < active.at + duration.value(120,'s');
+    }
     function transition(o,d) {
       let changes = d.diff(o).affectedKeys();
       let simple = changes.hasOnly(['state','actor','at','event','rev']);
@@ -373,7 +407,7 @@ service cloud.firestore {
             && campusPoint(d.get('campusPoint',null),d.place)
             && changes.hasAny(['place','meeting']) && d.place is string && d.place.size() > 0 && d.place.size() <= 150
             && d.meeting is timestamp && d.meeting > request.time && (d.mode != 'borrow' || d.meeting < d.due)
-            || simple && reserved(o,d)
+            || reserved(o,d) && (simple || (changes.hasAny(['handoffCode']) && validScan(o,d,changes)))
               && (!(d.state in ['completed','cancelled','returned']) || !('hold' in getAfter(itemPath(o)).data))));
     }
     allow read: if member(resource.data);

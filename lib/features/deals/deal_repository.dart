@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'community.dart';
@@ -89,6 +91,21 @@ String dateLabel(DateTime date) {
   return '${two(date.day)}/${two(date.month)}/${date.year} · ${two(date.hour)}:${two(date.minute)}';
 }
 
+class HandoffTicket {
+  const HandoffTicket(this.code, this.issued);
+  final String code;
+  final DateTime issued;
+  static const prefix = 'reloop:handoff:1:';
+  String get payload => '$prefix$code';
+  static String? parse(String raw) {
+    if (!raw.startsWith(prefix)) return null;
+    final value = raw.substring(prefix.length);
+    return RegExp(r'^[0-9a-f]{48}$').hasMatch(value) ? value : null;
+  }
+
+  int remaining(DateTime now) => 120 - now.difference(issued).inSeconds;
+}
+
 class DealRepository {
   DealRepository(this.uid, {FirebaseFirestore? firestore})
     : db = firestore ?? FirebaseFirestore.instance;
@@ -125,6 +142,38 @@ class DealRepository {
       .snapshots(includeMetadataChanges: true)
       .where((s) => !s.metadata.hasPendingWrites)
       .map((s) => s.docs.map((d) => Deal(id, d.data())).toList());
+
+  Future<HandoffTicket> issueQr(Deal d) async {
+    if (uid != d.seller || d.state != DealState.handed) {
+      throw StateError('Chưa thể tạo mã.');
+    }
+    final random = Random.secure();
+    final code = List.generate(
+      24,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final ref = deals.doc(d.id);
+    final data = {'at': FieldValue.serverTimestamp(), 'rev': d.rev};
+    final batch = db.batch()
+      ..set(ref.collection('handoff').doc('current'), {...data, 'code': code})
+      ..set(ref.collection('tickets').doc(code), data);
+    await batch.commit().timeout(const Duration(seconds: 15));
+    return checkQr(d, HandoffTicket.prefix + code);
+  }
+
+  Future<HandoffTicket> checkQr(Deal d, String raw) async {
+    final code = HandoffTicket.parse(raw);
+    if (code == null) throw const FormatException();
+    final ticket = await deals
+        .doc(d.id)
+        .collection('tickets')
+        .doc(code)
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 12));
+    final data = ticket.data();
+    if (data == null || data['rev'] != d.rev) throw const FormatException();
+    return HandoffTicket(code, (data['at'] as Timestamp).toDate());
+  }
 
   Future<void> offer(String id, Listing item, Fields terms) async {
     final seller = item.seller.id;

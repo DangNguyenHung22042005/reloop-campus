@@ -49,6 +49,8 @@ dependencies:
   latlong2: 0.9.1
   url_launcher: 6.3.2
   geolocator: 14.0.3
+  mobile_scanner: ^7.5.1
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:
