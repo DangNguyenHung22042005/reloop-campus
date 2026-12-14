@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>ReLoop dùng camera để quét mã QR xác nhận giao nhận trực tiếp.</string>
+	<string>ReLoop dùng camera để chụp ảnh món đồ và quét mã QR giao nhận.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>ReLoop dùng vị trí một lần để tìm điểm gặp VKU gần nhất trên máy. Vị trí của bạn không được lưu lên tin đăng.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
