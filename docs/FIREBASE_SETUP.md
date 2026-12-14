@@ -168,3 +168,10 @@ Tọa độ tham chiếu từ [© OpenStreetMap contributors](https://www.openst
 - Firestore Rules kiểm tra mỗi lần tăng tổng ở green/{uid} với một giao dịch và biên nhận mới ở green/{uid}/receipts/{dealId}. Mua bán mỗi bên 10, đổi mỗi bên 15, tặng chỉ người tặng 25 khi completed. Mượn chỉ chủ món 15 khi returned. Mỗi bên vẫn có một lượt dùng lại. Thử thách 30 điểm và 3 lượt mỗi tháng theo giờ thiết bị không cộng thưởng.
 - Mặc định không xuất hiện trên bảng. greenBoard/{randomId} chỉ lưu điểm và biệt danh, để trống khi ẩn danh. Tài khoản đăng nhập đọc được bảng. Đổi chế độ thay mã công khai, rút tham gia xóa dòng trong cùng transaction. Không dùng email hoặc tên thật làm biệt danh nếu muốn riêng tư. Tổng điểm trùng khớp vẫn có thể là dấu hiệu nhận biết.
 - Thử A tham gia ẩn danh, B xem trên máy khác, hoàn tất giao dịch, mở lại để kiểm tra không cộng trùng. Thử đổi biệt danh và rút. Chia sẻ PNG qua bảng chia sẻ của hệ điều hành. Không cần index ghép hoặc Cloud Functions.
+
+## V3.6 · Chat nâng cao
+
+- Ảnh chat lưu dưới dạng Blob ở chats/{id}/photos/{mid}, nén JPEG bỏ EXIF tối đa 300 KiB. Không dùng URL công khai. Chỉ hai thành viên không chặn nhau được đọc trực tiếp theo mã tin. Phân quyền Firestore không phải mã hóa đầu cuối. Thu hồi xóa ảnh trên máy chủ, không xóa được bản sao đã lưu trên thiết bị.
+- Ghi phòng, tin và ảnh cùng batch. Thử lại dùng cùng mid. Thu hồi bằng transaction giữ mốc thời gian và mã, cập nhật dòng xem trước nếu tin cuối. Tin trả lời tham chiếu mã gốc, không sao chép nội dung. Chặn ngăn gửi, tương tác, đọc ảnh và trạng thái mới. Lịch sử chữ cũ vẫn thuộc hai thành viên.
+- Gõ và đã xem nằm ở presence/{uid} trong phòng. Tín hiệu gõ hết hiệu lực sau 6 giây trên giao diện. Tin ghim dùng truy vấn pinned. Lịch sử hiển thị từng 30 tin. Khi tìm kiếm, ứng dụng đọc toàn bộ tin của phòng rồi lọc trên máy, phù hợp quy mô đồ án. Ảnh tách riêng nên truy vấn chữ không tải toàn bộ dữ liệu ảnh.
+- Dùng nút + để gửi ảnh, gợi ý điểm VKU hoặc gửi thẻ đề nghị chung. Chỉ cập nhật trạng thái từ màn giao dịch. Thử hai máy với tin mới, ngắt mạng, gửi lại, thu hồi ảnh cũ, trả lời và chặn. Tài khoản C không được đọc phòng, tin, trạng thái hoặc ảnh.

@@ -15,6 +15,7 @@ class ChatMessage {
     required this.sentAt,
     this.status = MessageStatus.read,
     this.kind = MessageKind.text,
+    this.extra = const {},
   });
 
   final String id;
@@ -24,6 +25,12 @@ class ChatMessage {
   final DateTime sentAt;
   final MessageStatus status;
   final MessageKind kind;
+  final Map<String, dynamic> extra;
+  bool get recalled => extra['recalled'] == true;
+  bool get pinned => extra['pinned'] == true;
+  String? get reply => extra['reply'];
+  bool get photo => extra['photo'] == true;
+  static const reactions = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 }
 
 class Conversation {

@@ -1,3 +1,20 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:cloud_firestore/cloud_firestore.dart'
+    show
+        DocumentReference,
+        Blob,
+        FieldValue,
+        Timestamp,
+        DocumentSnapshot,
+        QuerySnapshot;
+import 'package:image_picker/image_picker.dart';
+
+import '../../../core/photo_uploader.dart';
+import '../../campus/campus_map.dart';
+import '../../campus/campus_point.dart';
+import '../../marketplace/domain/listing_search.dart';
 import '../../../core/theme/appearance.dart';
 import '../../deals/deal_screens.dart';
 import '../../deals/deal_repository.dart';
@@ -14,6 +31,8 @@ import '../../safety/application/report_store.dart';
 import '../application/messaging_store.dart';
 import '../domain/messaging_models.dart';
 import 'conversation_safety_screen.dart';
+
+part 'chat_tools.dart';
 
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
@@ -43,6 +62,127 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
   bool _reading = false;
+  String? reply;
+  CloudMessagingStore? get cloud => widget.messagingStore is CloudMessagingStore
+      ? widget.messagingStore as CloudMessagingStore
+      : null;
+  Timer? idle, expiry;
+  StreamSubscription<DocumentSnapshot<Fields>>? peerActivity;
+  DateTime? seen, lastSignal;
+  bool typing = false;
+  void _observe(Conversation c) {
+    final api = cloud;
+    if (c.isBlocked) {
+      peerActivity?.cancel();
+      peerActivity = null;
+      expiry?.cancel();
+      seen = null;
+      typing = false;
+      return;
+    }
+    if (api == null ||
+        peerActivity != null ||
+        !api.publishedRoom(c.id) ||
+        c.isBlocked) {
+      return;
+    }
+    peerActivity = api
+        .room(c.id)
+        .collection('presence')
+        .doc(c.participant.id)
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (s) {
+            if (!mounted) return;
+            final data = s.metadata.isFromCache ? null : s.data();
+            final at = (data?['typing'] as Timestamp?)?.toDate();
+            final remain =
+                at
+                    ?.add(const Duration(seconds: 6))
+                    .difference(DateTime.now())
+                    .inMilliseconds ??
+                0;
+            expiry?.cancel();
+            setState(() {
+              seen = (data?['seen'] as Timestamp?)?.toDate();
+              typing = remain > 0;
+            });
+            if (typing) {
+              expiry = Timer(Duration(milliseconds: remain.clamp(1, 6000)), () {
+                if (mounted) setState(() => typing = false);
+              });
+            }
+          },
+          onError: (Object e) {
+            if (mounted) {
+              setState(() {
+                seen = null;
+                typing = false;
+              });
+            }
+          },
+        );
+  }
+
+  void _changedText(String text) {
+    final api = cloud;
+    if (api == null || !api.publishedRoom(widget.conversationId)) return;
+    idle?.cancel();
+    if (text.trim().isEmpty) {
+      _stopTyping();
+      return;
+    }
+    final now = DateTime.now();
+    if (lastSignal == null || now.difference(lastSignal!).inSeconds >= 3) {
+      lastSignal = now;
+      unawaited(
+        api.signal(widget.conversationId, {
+          'typing': FieldValue.serverTimestamp(),
+        }),
+      );
+    }
+    idle = Timer(const Duration(seconds: 4), _stopTyping);
+  }
+
+  void _stopTyping() {
+    if (lastSignal == null) return;
+    lastSignal = null;
+    unawaited(cloud!.signal(widget.conversationId, {'typing': null}));
+  }
+
+  void _afterSend() {
+    _stopTyping();
+    setState(() => reply = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollToBottom();
+    });
+  }
+
+  bool _post(String text, {Fields extra = const {}, Uint8List? image}) {
+    final api = cloud;
+    final sent = api == null
+        ? widget.messagingStore.sendMessage(widget.conversationId, text)
+        : api.sendMessage(
+            widget.conversationId,
+            text,
+            extra: {...extra, if (reply != null) 'reply': reply},
+            image: image,
+          );
+    if (sent) _afterSend();
+    return sent;
+  }
+
+  void _respond(String key) {
+    if (mounted) setState(() => reply = key);
+  }
+
+  void _find(Conversation c, {bool pins = false}) {
+    _stopTyping();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => _SearchChat(cloud!, c, pins, _respond)),
+    );
+  }
 
   @override
   void initState() {
@@ -59,6 +199,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    _stopTyping();
+    idle?.cancel();
+    expiry?.cancel();
+    peerActivity?.cancel();
     widget.messagingStore.leave(widget.conversationId);
     _messageController.dispose();
     _scrollController.dispose();
@@ -86,9 +230,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       );
       return;
     }
-    if (!widget.messagingStore.sendMessage(widget.conversationId, text)) return;
-    _messageController.clear();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+    if (_post(text) && quickText == null) _messageController.clear();
   }
 
   void _openSafety() {
@@ -213,6 +355,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
           );
           final messages = widget.messagingStore.messagesFor(conversation.id);
           final chat = widget.messagingStore;
+          _observe(conversation);
+          final compact =
+              MediaQuery.viewInsetsOf(context).bottom > 0 ||
+              MediaQuery.sizeOf(context).height < 580;
           final current = ModalRoute.isCurrentOf(context) ?? false;
           if (current &&
               conversation.unreadCount > 0 &&
@@ -241,9 +387,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 conversation: conversation,
                 onBack: () => Navigator.of(context).pop(),
                 onMore: () => _showMore(conversation),
+                typing: typing,
+                search: cloud != null && chat.publishedRoom(conversation.id)
+                    ? () => _find(conversation)
+                    : null,
               ),
-              if (listing != null &&
-                  MediaQuery.viewInsetsOf(context).bottom == 0)
+              if (listing != null && !compact)
                 _ListingContextCard(
                   listing: listing,
                   onTap: () => Navigator.of(context).push(
@@ -257,8 +406,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     ),
                   ),
                 ),
-              if (chat is CloudMessagingStore &&
-                  MediaQuery.viewInsetsOf(context).bottom == 0)
+              if (chat is CloudMessagingStore && !compact)
                 Wrap(
                   children: [
                     if (listing != null &&
@@ -276,6 +424,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
                           ),
                         ),
                         child: const Text('Gửi đề nghị'),
+                      ),
+                    if (chat.publishedRoom(conversation.id))
+                      IconButton(
+                        tooltip: 'Tin đã ghim',
+                        onPressed: () => _find(conversation, pins: true),
+                        icon: const Icon(Icons.push_pin_outlined),
                       ),
                     TextButton(
                       onPressed: () => Navigator.push(
@@ -313,10 +467,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
                           final msg = messages[messages.length - 1 - index];
                           return Column(
                             children: [
-                              _MessageBubble(
-                                message: msg,
-                                isMine: msg.senderId == chat.currentUserId,
-                              ),
+                              if (chat is CloudMessagingStore)
+                                _RichMessage(
+                                  key: ValueKey(msg.id),
+                                  api: chat,
+                                  message: msg,
+                                  blocked: conversation.isBlocked,
+                                  seen: seen,
+                                  respond: _respond,
+                                )
+                              else
+                                _MessageBubble(
+                                  message: msg,
+                                  isMine: msg.senderId == chat.currentUserId,
+                                ),
                               if (msg.status == MessageStatus.failed)
                                 Align(
                                   alignment: Alignment.centerRight,
@@ -335,8 +499,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         },
                       ),
               ),
-              if (!conversation.isBlocked &&
-                  MediaQuery.viewInsetsOf(context).bottom == 0)
+              if (!conversation.isBlocked && !compact)
                 SizedBox(
                   height: 42,
                   child: ListView.separated(
@@ -350,7 +513,28 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     ),
                   ),
                 ),
+              if (reply != null && cloud != null && !conversation.isBlocked)
+                Row(
+                  children: [
+                    const SizedBox(width: 12),
+                    const Icon(Icons.reply),
+                    Expanded(
+                      child: _Quote(
+                        key: ValueKey(reply),
+                        ref: cloud!.message(conversation.id, reply!),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => setState(() => reply = null),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
               _MessageComposer(
+                onChanged: _changedText,
+                attach: cloud == null
+                    ? null
+                    : () => _attachments(context, cloud!, conversation, _post),
                 controller: _messageController,
                 blocked: conversation.isBlocked,
                 onSend: _send,
@@ -368,11 +552,15 @@ class _ConversationHeader extends StatelessWidget {
     required this.conversation,
     required this.onBack,
     required this.onMore,
+    required this.typing,
+    required this.search,
   });
 
   final Conversation conversation;
   final VoidCallback onBack;
   final VoidCallback onMore;
+  final bool typing;
+  final VoidCallback? search;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -397,6 +585,8 @@ class _ConversationHeader extends StatelessWidget {
               Text(
                 conversation.isBlocked
                     ? 'Đã chặn'
+                    : typing
+                    ? 'Đang nhập…'
                     : conversation.participant.verified
                     ? 'Đã xác minh'
                     : 'Thành viên ReLoop',
@@ -410,6 +600,12 @@ class _ConversationHeader extends StatelessWidget {
             ],
           ),
         ),
+        if (search != null)
+          IconButton(
+            tooltip: 'Tìm trong chat',
+            onPressed: search,
+            icon: const Icon(Icons.search),
+          ),
         IconButton(
           onPressed: onMore,
           icon: const Icon(Icons.more_horiz_rounded),
@@ -474,7 +670,14 @@ class _ListingContextCard extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, required this.isMine});
+  const _MessageBubble({
+    required this.message,
+    required this.isMine,
+    this.seen = false,
+    this.content,
+  });
+  final bool seen;
+  final Widget? content;
 
   final ChatMessage message;
   final bool isMine;
@@ -538,6 +741,7 @@ class _MessageBubble extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ?content,
             Text(
               message.text,
               style: TextStyle(
@@ -554,6 +758,8 @@ class _MessageBubble extends StatelessWidget {
                   ? '$_time · Đang gửi…'
                   : message.status == MessageStatus.failed
                   ? _time
+                  : seen
+                  ? '$_time · Đã xem'
                   : '$_time ✓',
               style: TextStyle(
                 fontSize: 9,
@@ -592,11 +798,15 @@ class _MessageComposer extends StatelessWidget {
     required this.controller,
     required this.blocked,
     required this.onSend,
+    required this.attach,
+    required this.onChanged,
   });
 
   final TextEditingController controller;
   final bool blocked;
   final VoidCallback onSend;
+  final VoidCallback? attach;
+  final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -621,8 +831,15 @@ class _MessageComposer extends StatelessWidget {
             )
           : Row(
               children: [
+                if (attach != null)
+                  IconButton(
+                    tooltip: 'Ảnh, điểm hẹn và đề nghị',
+                    onPressed: attach,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
                 Expanded(
                   child: TextField(
+                    onChanged: onChanged,
                     controller: controller,
                     minLines: 1,
                     maxLines: 3,

@@ -1,3 +1,4 @@
+import 'package:reloop_campus/features/messaging/application/cloud_messaging_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reloop_campus/core/theme/app_theme.dart';
@@ -43,7 +44,88 @@ class _Chat extends MessagingStore {
   ];
 }
 
+class _Advanced extends _Chat implements CloudMessagingStore {
+  @override
+  bool sendMessage(
+    String conversationId,
+    String text, {
+    Map<String, dynamic> extra = const {},
+    dynamic image,
+  }) => true;
+  @override
+  bool publishedRoom(String id) => false;
+  @override
+  String? ownReaction(ChatMessage m) => null;
+  String? chosen;
+  @override
+  Future<void> change(ChatMessage m, {String? reaction, bool? pinned}) async {
+    chosen = reaction;
+  }
+
+  @override
+  List<ChatMessage> messagesFor(String id) => [
+    ChatMessage(
+      id: 'mid',
+      conversationId: id,
+      senderId: 'me',
+      text: 'Tin nhắn thử',
+      sentAt: DateTime(2026),
+      status: MessageStatus.sent,
+      extra: const {'pinned': true, 'buyerReact': '👍'},
+    ),
+  ];
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
 void main() {
+  test('Tìm chữ có dấu, không dấu và emoji trong chat', () {
+    expect(chatTextMatches('Hẹn ở Đà Nẵng', 'hen o da nang'), isTrue);
+    expect(chatTextMatches('Hẹn ở Đà Nẵng', 'HẸN'), isTrue);
+    expect(chatTextMatches('Hẹn ở Đà Nẵng', '👍'), isFalse);
+    expect(chatTextMatches('👍', '👍'), isTrue);
+  });
+  testWidgets('Chat nâng cao trên màn nhỏ, nhấn giữ và đính kèm', (t) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final chat = _Advanced();
+    final market = MarketplaceStore(
+      MockListingRepository(),
+      seller: () => MockListingRepository.linh,
+    );
+    final reports = ReportStore();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: ConversationScreen(
+          conversationId: 'conversation-maya-lamp',
+          messagingStore: chat,
+          marketplaceStore: market,
+          reportStore: reports,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('📌 Đã ghim'), findsOneWidget);
+    await t.longPress(find.text('Tin nhắn thử'));
+    await t.pumpAndSettle();
+    expect(find.text('Trả lời'), findsOneWidget);
+    expect(find.text('Bỏ ghim'), findsOneWidget);
+    await t.tap(find.text('❤️'));
+    await t.pumpAndSettle();
+    expect(chat.chosen, '❤️');
+    await t.tap(find.byIcon(Icons.add_circle_outline));
+    await t.pumpAndSettle();
+    expect(find.text('Ảnh từ thư viện'), findsOneWidget);
+    expect(find.text('Gợi ý điểm gặp VKU'), findsOneWidget);
+    expect(find.text('Chia sẻ đề nghị đã có'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    chat.dispose();
+    market.dispose();
+    reports.dispose();
+  });
   testWidgets('chat icon stays centered when the unread badge changes', (
     tester,
   ) async {
