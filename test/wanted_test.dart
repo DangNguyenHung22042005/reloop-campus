@@ -1,3 +1,6 @@
+import 'package:reloop_campus/features/messaging/application/messaging_store.dart';
+import 'package:reloop_campus/features/safety/application/report_store.dart';
+import 'package:reloop_campus/features/marketplace/presentation/item_detail_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +113,28 @@ void main() {
       expect(repo.saved?['mode'], 'giveAway');
     },
   );
+  testWidgets(
+    'Tap suggested image opens the same product with chat and reporting',
+    (t) async {
+      final market = MarketplaceStore(
+        MockListingRepository(),
+        seller: () => MockListingRepository.linh,
+      );
+      final actions = (
+        chat: MessagingStore.empty("me"),
+        reports: ReportStore(),
+      );
+      await t.pumpWidget(
+        MaterialApp(home: Scaffold(body: WantedPhoto(lamp, market, actions))),
+      );
+      await t.tap(find.byType(WantedPhoto));
+      await t.pumpAndSettle();
+      final page = t.widget<ItemDetailScreen>(find.byType(ItemDetailScreen));
+      expect(page.listing.id, lamp.id);
+      expect(page.messagingStore, same(actions.chat));
+      expect(page.reportStore, same(actions.reports));
+    },
+  );
   testWidgets('Small screen wanted entry', (tester) async {
     final market = MarketplaceStore(
       MockListingRepository(),
@@ -118,7 +143,18 @@ void main() {
     addTearDown(market.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: SizedBox(width: 288, child: WantedEntry(market))),
+        home: Scaffold(
+          body: SizedBox(
+            width: 288,
+            child: WantedEntry(
+              market,
+              actions: (
+                chat: MessagingStore.empty("me"),
+                reports: ReportStore(),
+              ),
+            ),
+          ),
+        ),
       ),
     );
     expect(find.text('Tin cần tìm'), findsOneWidget);

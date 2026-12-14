@@ -57,6 +57,51 @@ MarketplaceStore market([AccountDocuments? docs]) => MarketplaceStore(
   documents: docs,
 );
 void main() {
+  testWidgets('Spotlight advances, swipes, pauses and opens current product', (
+    t,
+  ) async {
+    final store = market();
+    final items = store.homePage;
+    Widget page(bool reduced) => MaterialApp(
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+          child: Scaffold(
+            body: HomeScreen(
+              store: store,
+              messagingStore: MessagingStore.empty('a'),
+              reportStore: ReportStore(),
+              onSearchTap: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    Finder hero(int index) => find
+        .byWidgetPredicate(
+          (w) => w is Hero && w.tag == 'spotlight-${items[index].id}',
+        )
+        .hitTestable();
+    await t.pumpWidget(page(false));
+    await t.pumpAndSettle();
+    expect(hero(0), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(hero(1), findsOneWidget);
+    await t.pumpWidget(page(true));
+    await t.pump(const Duration(seconds: 7));
+    await t.pumpAndSettle();
+    expect(hero(1), findsOneWidget);
+    await t.drag(hero(1), const Offset(-120, 0));
+    await t.pumpAndSettle();
+    expect(hero(2), findsOneWidget);
+    await t.tap(hero(2));
+    await t.pumpAndSettle();
+    expect(
+      t.widget<ItemDetailScreen>(find.byType(ItemDetailScreen)).listing.id,
+      items[2].id,
+    );
+  });
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     Appearance.current.value = ThemeMode.system;

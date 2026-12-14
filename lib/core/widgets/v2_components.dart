@@ -161,6 +161,7 @@ class V2Avatar extends StatelessWidget {
           )
         : ProductPhoto(
             imageUrl: imageUrl,
+            fallback: V2Avatar(label: label, size: size),
             borderRadius: size / 2,
             backgroundColor: AppColors.lavender,
           ),

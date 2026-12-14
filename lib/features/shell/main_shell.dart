@@ -242,7 +242,12 @@ class _MainShellState extends State<MainShell> {
               action: SnackBarAction(
                 label: 'Xem',
                 onPressed: () {
-                  if (mounted) openWantedDetail(context, _marketplaceStore, w);
+                  if (mounted) {
+                    openWantedDetail(context, _marketplaceStore, w, (
+                      chat: _messagingStore,
+                      reports: _reportStore,
+                    ));
+                  }
                 },
               ),
             ),
