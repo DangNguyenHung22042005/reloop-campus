@@ -84,9 +84,128 @@ class _CampusMapState extends State<CampusMap> {
     final next = widget.selected;
     if (next != null && next != oldWidget.selected) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) controller.move(next.position, 17.5);
+        if (mounted) controller.move(next.position, 18.5);
       });
     }
+  }
+
+  // Group intersecting touch targets. Tapping a group always permits direct selection.
+  List<List<CampusPoint>> _groups(MapCamera camera) {
+    final groups = <List<CampusPoint>>[];
+    for (final p in widget.points.keys) {
+      final offset = camera.latLngToScreenOffset(p.position);
+      final group = groups.where((g) {
+        final delta = offset - camera.latLngToScreenOffset(g.first.position);
+        return delta.dx.abs() < 48 && delta.dy.abs() < 48;
+      }).firstOrNull;
+      if (group == null) {
+        groups.add([p]);
+      } else {
+        group.add(p);
+      }
+    }
+    return groups;
+  }
+
+  Future<void> _choose(List<CampusPoint> group) async {
+    if (group.length == 1) {
+      widget.onSelect(group.single);
+      return;
+    }
+    final chosen = await showModalBottomSheet<CampusPoint>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Chọn điểm VKU', style: Theme.of(sheet).textTheme.titleLarge),
+            for (final p in group)
+              ListTile(
+                leading: CircleAvatar(child: FittedBox(child: Text(p.code))),
+                title: Text(p.label),
+                subtitle: Text(p.hint),
+                trailing: widget.points[p] == 0
+                    ? null
+                    : Text('${widget.points[p]} tin'),
+                onTap: () => Navigator.pop(sheet, p),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && chosen != null) widget.onSelect(chosen);
+  }
+
+  Widget _markers(MapCamera camera) => MarkerLayer(
+    markers: [for (final group in _groups(camera)) _marker(group)],
+  );
+
+  Marker _marker(List<CampusPoint> group) {
+    final active = group.contains(widget.selected);
+    final clustered = group.length > 1;
+    final total = group.fold<int>(0, (n, p) => n + (widget.points[p] ?? 0));
+    final point = group.first;
+    final fg = active ? AppColors.forest : AppColors.cream;
+    final title = group.map((p) => p.label).join(' / ');
+    return Marker(
+      point: point.position,
+      width: 48,
+      height: 48,
+      child: Tooltip(
+        message: title,
+        child: InkResponse(
+          onTap: () => _choose(group),
+          child: Center(
+            child: Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: active ? AppColors.lime : AppColors.forest,
+                border: Border.all(color: Colors.white, width: 2),
+                boxShadow: const [
+                  BoxShadow(blurRadius: 6, color: Colors.black26),
+                ],
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (clustered)
+                      Icon(Icons.layers_rounded, size: 15, color: fg),
+                    Text(
+                      clustered
+                          ? (total > 0 ? '$total tin' : '${group.length} điểm')
+                          : point.code,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: clustered ? 11 : 14,
+                        color: fg,
+                      ),
+                    ),
+                    if (!clustered && total > 0)
+                      Text(
+                        '$total tin',
+                        style: TextStyle(
+                          color: fg,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   final controller = MapController();
@@ -118,7 +237,7 @@ class _CampusMapState extends State<CampusMap> {
       );
       return;
     }
-    controller.move(nearest.position, 18);
+    controller.move(nearest.position, 18.5);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Điểm gần nhất  ·  ${nearest.label}')),
     );
@@ -130,7 +249,7 @@ class _CampusMapState extends State<CampusMap> {
       bounds: LatLngBounds.fromPoints(
         CampusPoint.values.map((p) => p.position).toList(),
       ),
-      padding: const EdgeInsets.fromLTRB(42, 36, 42, 54),
+      padding: const EdgeInsets.fromLTRB(34, 40, 38, 54),
       maxZoom: 18,
     );
     return Column(
@@ -173,63 +292,8 @@ class _CampusMapState extends State<CampusMap> {
                           }
                         },
                       ),
-                    MarkerLayer(
-                      markers: [
-                        for (final entry in widget.points.entries)
-                          Marker(
-                            point: entry.key.position,
-                            width: 48,
-                            height: 48,
-                            child: Tooltip(
-                              message: entry.key.label,
-                              child: InkResponse(
-                                onTap: () => widget.onSelect(entry.key),
-                                child: Center(
-                                  child: Container(
-                                    width: 40,
-                                    height: 40,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: entry.key == widget.selected
-                                          ? AppColors.lime
-                                          : AppColors.forest,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 2,
-                                      ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          blurRadius: 6,
-                                          color: Colors.black26,
-                                        ),
-                                      ],
-                                    ),
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        entry.value > 0
-                                            ? '${entry.value}'
-                                            : switch (entry.key) {
-                                                CampusPoint.c => 'C',
-                                                CampusPoint.e => 'E',
-                                                CampusPoint.bus => 'Bus',
-                                              },
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: entry.key == widget.selected
-                                              ? AppColors.forest
-                                              : AppColors.cream,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
+                    Builder(
+                      builder: (context) => _markers(MapCamera.of(context)),
                     ),
                   ],
                 ),
@@ -326,7 +390,19 @@ class _CampusPickerState extends State<CampusPicker> {
           ),
         if (selected == null && widget.value.isNotEmpty)
           Text('Địa điểm cũ · ${widget.value} (chưa có tọa độ)'),
-        for (final p in CampusPoint.values)
+        for (final p in CampusPoint.values) ...[
+          if (p == CampusPoint.a || p == CampusPoint.v || p == CampusPoint.dorm)
+            Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 6),
+              child: Text(
+                p == CampusPoint.a
+                    ? 'Khu K'
+                    : p == CampusPoint.v
+                    ? 'Khu V'
+                    : 'Ký túc xá và xe buýt',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
           Card(
             color: selected == p ? AppColors.mint : null,
             child: ListTile(
@@ -340,6 +416,7 @@ class _CampusPickerState extends State<CampusPicker> {
               onTap: () => widget.onChanged(p.label),
             ),
           ),
+        ],
         if (selected != null) DirectionsButton(selected),
       ],
     );

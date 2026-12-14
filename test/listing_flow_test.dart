@@ -158,7 +158,7 @@ void main() {
       await tap('Chụp ảnh hoặc tải lên');
       await tap('Dùng ảnh sản phẩm demo');
       await tap('Chọn điểm nhận');
-      await tap('Khu E · VKU');
+      await tap('Khu K · Tòa E');
       await tap('Xem trước tin đăng');
       await tap('Đăng tin ngay');
       expect(find.text('Tin đăng đã được xuất bản!'), findsOneWidget);

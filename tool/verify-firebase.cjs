@@ -180,6 +180,9 @@ async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
   console.log('PASS report queue, privacy, privileged review limited to emulator');
 }
 
+function landmark(id,lat,lng){
+ return {mapValue:{fields:{id:{stringValue:id},latE6:{integerValue:String(lat)},lngE6:{integerValue:String(lng)}}}};
+}
 function campus(lat = 15974230) {
   return {mapValue:{fields:{id:{stringValue:'vku-c'},latE6:{integerValue:String(lat)},lngE6:{integerValue:'108253040'}}}};
 }
@@ -245,7 +248,9 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
  for(const u of [winner.u,seller]) assert.deepEqual((await read('deals/'+winner.id,u)).campusPoint,campus());
  await act(winner,winner.u,'scheduled',{},403);
  await act(winner,seller,'scheduled');
- await act(winner,seller,'proposed',{...schedule(),place:str('KTX'),campusPoint:{nullValue:null}});
+ const dorm=landmark('vku-dorm-north',15973931,108251904);
+ await act(winner,seller,'proposed',{...schedule(),place:str('KTX VKU · Lối phía bắc'),campusPoint:dorm});
+ for(const u of [winner.u,seller])assert.deepEqual((await read('deals/'+winner.id,u)).campusPoint,dorm);
  await act(winner,winner.u,'scheduled');
  await act(winner,winner.u,'cancelled');
  assert.equal((await read(item,seller)).published.booleanValue,true);
@@ -461,6 +466,24 @@ async function main() {
   mapped.update.fields.location.stringValue='Khu C · VKU';
   await commit(recovered,mapped);
   assert.deepEqual((await (await readDocument(listingPath,other)).json()).fields.campusPoint,campus());
+  for(const [id,label,lat,lng] of [
+    ['vku-ka','Khu K · Tòa A',15974591,108252280],
+    ['vku-kb','Khu K · Tòa B',15974569,108253023],
+    ['vku-c','Khu K · Tòa C',15974230,108253040],
+    ['vku-kd','Khu K · Tòa D',15975568,108253015],
+    ['vku-e','Khu K · Tòa E',15975570,108252270],
+    ['vku-e','Khu E · VKU',15975570,108252270],
+    ['vku-v-gate','Cổng khu V · Tòa A',15972914,108249943],
+    ['vku-dorm-north','KTX VKU · Lối phía bắc',15973931,108251904],
+    ['vku-bus','Bến xe buýt Việt Hàn',15973930,108254210],
+  ]){
+    mapped.update.fields.location.stringValue=label;
+    mapped.update.fields.campusPoint=landmark(id,lat,lng);
+    await commit(recovered,mapped);
+    assert.deepEqual((await (await readDocument(listingPath,other)).json()).fields.campusPoint,landmark(id,lat,lng));
+    mapped.update.fields.campusPoint=landmark(id,lat+1,lng);
+    await commit(recovered,mapped,403);
+  }
   mapped.update.fields.campusPoint=campus(1);
   await commit(recovered,mapped,403);
   console.log('PASS shared VKU listing, denied mismatched label and arbitrary coordinates');
