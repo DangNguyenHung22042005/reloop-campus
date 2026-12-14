@@ -103,9 +103,9 @@ async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
   const members=[buyer.uid,seller.uid],id=[listing,...members].join('_'),room='chats/'+id;
   const prefs='users/'+seller.uid+'/chatPrefs/'+id,block='users/'+seller.uid+'/blocks/'+buyer.uid;
   const assertRead=async(path,user,expected)=> (await readDocument(path,user,expected)).json();
-  function send(who,n,expected=200){
+  function send(who,n,expected=200,extra={},files=[],text){
     const messageId='m'+String(n).padStart(19,'0'),msg=room+'/messages/'+messageId;
-    const data={sender:who.uid,text:'ReLoop V2.5 test '+n};
+    const data={sender:who.uid,text:text??'ReLoop V2.5 test '+n};
     const header=writeDocument(room,{listing,messageId,...data},['at']);
     header.update.fields.members={arrayValue:{values:members.map(stringValue=>({stringValue}))}};
     for(const [i,fieldPath] of ['buyerCount','sellerCount'].entries()){
@@ -113,7 +113,9 @@ async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
     }
     header.updateMask={fieldPaths:Object.keys(header.update.fields)};
     track(room);track(msg);
-    return commit(who,[header,writeDocument(msg,data,['at'])],expected);
+    const message=writeDocument(msg,data,['at']);
+    Object.assign(message.update.fields,extra);
+    return commit(who,[header,message,...files],expected);
   }
   await send(buyer,1);
   await send(seller,2);
@@ -147,6 +149,52 @@ async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
   assert.equal(page.length,2);
   assert.equal(page[0].document.fields.text.stringValue,'ReLoop V2.5 test 3');
   console.log('PASS chat A/B, inbox, page order, counters, duplicate rejection, private hide/mute, block/unblock, deny C');
+  const mid=n=>'m'+String(n).padStart(19,'0');
+  const photo=room+'/photos/'+mid(5),pic=room+'/messages/'+mid(5);
+  const file=writeDocument(photo,{},[]);
+  file.update.fields.bytes={bytesValue:image.toString('base64')};
+  const yes={booleanValue:true},str=stringValue=>({stringValue});
+  const picture={photo:yes,reply:str(mid(1))};
+  await send(buyer,5,403,picture,[],'Ảnh riêng');
+  const large=structuredClone(file);
+  large.update.fields.bytes.bytesValue=Buffer.alloc(307201).toString('base64');
+  await send(buyer,5,403,picture,[large],'Ảnh riêng');
+  await send(buyer,5,200,picture,[file],'Ảnh riêng');
+  await send(buyer,5,403,picture,[file],'Ảnh riêng');
+  await readDocument(photo,seller);
+  await readDocument(photo,outsider,403);
+  const edit=(path,fields)=>{
+    const w=writeDocument(path,{},[]);w.update.fields=fields;w.updateMask={fieldPaths:Object.keys(fields)};return w;
+  };
+  const react=edit(pic,{sellerReact:str('❤️'),pinned:yes});
+  await commit(seller,react);
+  await commit(buyer,edit(pic,{sellerReact:str('👍')}),403);
+  await commit(outsider,react,403);
+  await commit(seller,edit(pic,{text:str('changed')}),403);
+  const presence=room+'/presence/'+seller.uid;
+  const typing=writeDocument(presence,{},['typing']);
+  typing.update.fields.seen=(await assertRead(pic,seller,200)).fields.at;
+  await commit(seller,typing);
+  await commit(buyer,typing,403);
+  await readDocument(presence,buyer);
+  await readDocument(presence,outsider,403);
+  await commit(seller,writeDocument(block,{},['at']));
+  await readDocument(photo,buyer,403);await readDocument(photo,seller,403);
+  await readDocument(presence,buyer,403);
+  await commit(seller,react,403);
+  await commit(seller,{delete:documents+'/'+block});
+  const tomb=writeDocument(pic,{sender:buyer.uid,text:'Tin nhắn đã thu hồi'},[]);
+  tomb.update.fields.at=typing.update.fields.seen;tomb.update.fields.recalled=yes;
+  const revoke=[tomb,edit(room,{text:str('Tin nhắn đã thu hồi')}),{delete:documents+'/'+photo}];
+  await commit(seller,revoke,403);
+  await commit(buyer,revoke.slice(0,2),403);
+  await commit(buyer,revoke);
+  await readDocument(photo,buyer,403);await commit(seller,react,403);
+  await send(seller,6,403,{reply:str(mid(5))});
+  await send(seller,6,403,{campus:campus(1)},[],'Khu C · VKU');
+  await send(seller,6,200,{campus:campus()},[],'Khu C · VKU');
+  await send(seller,7,403,{deal:str(mid(1))},[],'Đề nghị giao dịch');
+  console.log('PASS private photo, size, retry, presence, block, reactions, pin, recall and campus');
   const appt='users/'+buyer.uid+'/appointments/123',alert='users/'+seller.uid+'/meetingAlerts/'+buyer.uid+'_123';
   track(appt);track(alert);
   for(const status of ['scheduled','cancelled']){
@@ -235,6 +283,48 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
  const schedule=()=>({place:str('Thư viện'),meeting:time(2)});
  await publish('sell');
  const x=await start(b,'sell'),y=await start(c,'sell');
+ // Start a new chat with a photo, then reference a valid deal and reject the other buyer's deal.
+ const room='chats/'+[listing,b.uid,seller.uid].join('_');
+ const members=x.data.members;
+ function postCard(messageId,text,extra,withFile=false){
+   const header=writeDocument(room,{listing,messageId,text,sender:b.uid},['at']);
+   header.update.fields.members=members;
+   header.updateMask={fieldPaths:Object.keys(header.update.fields)};
+   header.updateTransforms.push({fieldPath:'buyerCount',increment:num(1)},{fieldPath:'sellerCount',increment:num(0)});
+   const msg=writeDocument(room+'/messages/'+messageId,{text,sender:b.uid},['at']);
+   Object.assign(msg.update.fields,extra);
+   const batch=[header,msg];
+   if(withFile){
+     const img=writeDocument(room+'/photos/'+messageId,{},[]);
+     img.update.fields.bytes={bytesValue:image.toString('base64')};
+     batch.push(img);
+   }
+   return batch;
+ }
+ const firstId=random(), dealId=random();
+ const firstBatch=postCard(firstId,'Ảnh riêng',{photo:{booleanValue:true}},true);
+ await commit(b,firstBatch);
+ await readDocument(room+'/photos/'+firstId,seller);
+ await readDocument(room+'/photos/'+firstId,c,403);
+ await commit(b,postCard(dealId,'Đề nghị giao dịch',{deal:str(y.id)}),403);
+ await commit(b,postCard(dealId,'Đề nghị giao dịch',{deal:str(x.id),reply:str(firstId)}));
+ await commit(b,firstBatch,403);
+ const staleMsg=await read(room+'/messages/'+firstId,b);
+ const retract=writeDocument(room+'/messages/'+firstId,{sender:b.uid,text:'Tin nhắn đã thu hồi'},[]);
+ Object.assign(retract.update.fields,{recalled:{booleanValue:true},at:staleMsg.at});
+ await commit(b,[retract,{delete:documents+'/'+room+'/photos/'+firstId}]);
+ assert.equal((await read(room,seller)).messageId.stringValue,dealId);
+ assert.equal((await read(room+'/messages/'+dealId,seller)).reply.stringValue,firstId);
+ for(let i=0;i<31;i++)await commit(b,postCard(random(),'Trang '+i,{}));
+ const historyPage=async offset=>(await (await request(firestore+'/'+room+':runQuery',postJson({structuredQuery:{
+   from:[{collectionId:'messages'}],orderBy:[{field:{fieldPath:'at'},direction:'DESCENDING'}],limit:30,offset
+ }},seller.firestore))).json()).filter(r=>r.document).map(r=>r.document);
+ assert.equal((await historyPage(0)).length,30);
+ const older=await historyPage(30);
+ assert.equal(older.length,3);
+ assert.equal(older.at(-1).fields.recalled.booleanValue,true);
+ assert.equal(older.at(-2).fields.reply.stringValue,firstId);
+ console.log('PASS first photo, replay, deal membership, old recall and quoted message across 30-message page');
  await readDocument('deals/'+x.id,c,403);
  await act(x,b,'accepted',{},403);
  await act(x,seller,'accepted',{},403,true);

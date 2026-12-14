@@ -242,6 +242,40 @@ service cloud.firestore {
       && request.resource.data.get('hidden',0) is int;
   }
   match /chats/{id} {
+    function roomPath() {
+      return /databases/$(database)/documents/chats/$(id);
+    }
+    function messagePath(key) {
+      return /databases/$(database)/documents/chats/$(id)/messages/$(key);
+    }
+    function imagePath(key) {
+      return /databases/$(database)/documents/chats/$(id)/photos/$(key);
+    }
+    function active(r) {
+      return member(r) && unblocked(r.members[0],r.members[1]);
+    }
+    function recallPreview(old,d) {
+      return owns(old.sender) && d.diff(old).affectedKeys().hasOnly(['text'])
+        && d.text == 'Tin nhắn đã thu hồi'
+        && getAfter(messagePath(old.messageId)).data.recalled == true;
+    }
+    match /presence/{uid} {
+      function validPresence(d,r) {
+        return owns(uid) && active(r) && d.keys().hasOnly(['typing','seen'])
+          && (d.get('typing',null) == null || d.typing == request.time || (resource != null && d.typing == resource.data.get('typing',null)))
+          && (d.get('seen',null) == null || d.seen is timestamp && d.seen <= r.at);
+      }
+      allow get: if active(get(roomPath()).data);
+      allow create, update: if validPresence(request.resource.data,get(roomPath()).data);
+    }
+    match /photos/{key} {
+      allow get: if active(get(roomPath()).data) && get(messagePath(key)).data.get('photo',false) == true;
+      allow create: if active(getAfter(roomPath()).data) && !exists(messagePath(key))
+        && getAfter(messagePath(key)).data.photo == true && owns(getAfter(messagePath(key)).data.sender)
+        && request.resource.data.keys().hasOnly(['bytes']) && request.resource.data.bytes is bytes
+        && request.resource.data.bytes.size() > 0 && request.resource.data.bytes.size() <= 307200;
+      allow delete: if owns(get(messagePath(key)).data.sender) && getAfter(messagePath(key)).data.recalled == true;
+    }
     function validSend(d, buyerCount, sellerCount) {
       let path = /databases/$(database)/documents/chats/$(id)/messages/$(d.messageId);
       let msg = getAfter(path).data;
@@ -266,16 +300,40 @@ service cloud.firestore {
     allow create: if newRoom(request.resource.data);
     allow update: if member(resource.data) && request.resource.data.members == resource.data.members
       && request.resource.data.listing == resource.data.listing
-      && validSend(request.resource.data,resource.data.buyerCount,resource.data.sellerCount);
+      && (recallPreview(resource.data,request.resource.data)
+        || validSend(request.resource.data,resource.data.buyerCount,resource.data.sellerCount));
     match /messages/{mid} {
       function parentAfter() {
         return getAfter(/databases/$(database)/documents/chats/$(id)).data;
       }
       allow read: if member(get(/databases/$(database)/documents/chats/$(id)).data);
       allow create: if member(parentAfter()) && parentAfter().messageId == mid
-        && request.resource.data.keys().hasOnly(['sender','text','at'])
+        && validContent(request.resource.data,parentAfter())
+        && !exists(messagePath(mid))
         && request.resource.data.sender == request.auth.uid
         && request.resource.data.at == request.time && parentAfter().at == request.time;
+      function validContent(m,r) {
+        return m.keys().hasOnly(['sender','text','at','reply','photo','campus','deal'])
+          && (!('reply' in m) || (m.reply.matches('[a-zA-Z0-9]{20}') && !get(messagePath(m.reply)).data.get('recalled',false)))
+          && (!('photo' in m) || (m.photo == true && m.text == 'Ảnh riêng' && existsAfter(imagePath(mid)) && !('campus' in m) && !('deal' in m)))
+          && (!('campus' in m) || m.campus is map && campusPoint(m.campus,m.text) && !('deal' in m))
+          && (!('deal' in m) || (m.deal.matches('[a-zA-Z0-9]{20}') && m.text == 'Đề nghị giao dịch'
+            && get(dealPath(m.deal)).data.members == r.members && get(dealPath(m.deal)).data.listing == r.listing));
+      }
+      function interact(old,m,r) {
+        let field = owns(r.members[0]) ? 'buyerReact' : 'sellerReact';
+        return active(r) && m.diff(old).affectedKeys().hasOnly([field,'pinned'])
+          && m.get('pinned',false) is bool && m.get(field,'') in ['','❤️','👍','😂','😮','😢','🙏'];
+      }
+      function recall(old,m,r) {
+        return owns(old.sender) && m.keys().hasOnly(['sender','at','text','recalled'])
+          && m.at == old.at && m.sender == old.sender && m.recalled == true && m.text == 'Tin nhắn đã thu hồi'
+          && (r.messageId != mid || parentAfter().text == m.text)
+          && (!old.get('photo',false) || !existsAfter(imagePath(mid)));
+      }
+      allow update: if !resource.data.get('recalled',false)
+        && (recall(resource.data,request.resource.data,get(roomPath()).data)
+          || interact(resource.data,request.resource.data,get(roomPath()).data));
     }
   }
   match /users/{seller}/meetingAlerts/{key} {

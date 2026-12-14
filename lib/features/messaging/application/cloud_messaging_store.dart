@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,7 +8,7 @@ import '../../marketplace/domain/marketplace_models.dart';
 import '../domain/messaging_models.dart';
 import 'messaging_store.dart';
 
-typedef _Data = Map<String, dynamic>;
+typedef ChatFields = Map<String, dynamic>;
 
 class CloudMessagingStore extends MessagingStore {
   CloudMessagingStore(super.currentUserId, {FirebaseFirestore? firestore})
@@ -16,16 +17,18 @@ class CloudMessagingStore extends MessagingStore {
     reconnect();
   }
   final FirebaseFirestore db;
-  CollectionReference<_Data> get _chats => db.collection('chats');
-  DocumentReference<_Data> get _me => db.collection('users').doc(currentUserId);
+  CollectionReference<ChatFields> get _chats => db.collection('chats');
+  DocumentReference<ChatFields> get _me =>
+      db.collection('users').doc(currentUserId);
   final _subscriptions = <StreamSubscription>[];
   final _profiles = <String, Seller>{};
   final _loading = <String>{};
   final _blocked = <String>{};
-  final _prefs = <String, _Data>{};
-  final _meta = <String, _Data>{};
+  final _prefs = <String, ChatFields>{};
+  final _meta = <String, ChatFields>{};
   final _history = <String, List<ChatMessage>>{};
   final _outbox = <String, ChatMessage>{};
+  final _pendingImages = <String, Uint8List>{};
   final _windows = <String, int>{};
   final _listeners = <String, StreamSubscription>{};
   final _hasMore = <String>{};
@@ -67,8 +70,8 @@ class CloudMessagingStore extends MessagingStore {
     }
     _subscriptions.clear();
     void listen(
-      Query<_Data> query,
-      void Function(List<QueryDocumentSnapshot<_Data>>) update,
+      Query<ChatFields> query,
+      void Function(List<QueryDocumentSnapshot<ChatFields>>) update,
     ) {
       _subscriptions.add(
         query.snapshots(includeMetadataChanges: true).listen((snap) {
@@ -157,7 +160,7 @@ class CloudMessagingStore extends MessagingStore {
     }
   }
 
-  String _peer(_Data data) =>
+  String _peer(ChatFields data) =>
       (data['members'] as List).firstWhere((v) => v != currentUserId) as String;
   Future<void> _profile(String peer) async {
     try {
@@ -170,7 +173,7 @@ class CloudMessagingStore extends MessagingStore {
     }
   }
 
-  Seller _person(String peer, _Data data) {
+  Seller _person(String peer, ChatFields data) {
     final name = data['displayName'] as String? ?? '';
     return Seller(
       id: peer,
@@ -326,10 +329,12 @@ class CloudMessagingStore extends MessagingStore {
               .take(limit)
               .map((doc) {
                 final d = doc.data();
+                _pendingImages.remove(doc.id);
                 _outbox.remove(doc.id);
                 return ChatMessage(
                   id: doc.id,
                   conversationId: id,
+                  extra: d,
                   senderId: d['sender'],
                   text: d['text'],
                   sentAt: (d['at'] as Timestamp).toDate(),
@@ -349,7 +354,12 @@ class CloudMessagingStore extends MessagingStore {
     ..._outbox.values.where((m) => m.conversationId == conversationId),
   ];
   @override
-  bool sendMessage(String conversationId, String text) {
+  bool sendMessage(
+    String conversationId,
+    String text, {
+    ChatFields extra = const {},
+    Uint8List? image,
+  }) {
     final id = conversationId;
     final c = conversationById(id);
     if (c == null ||
@@ -358,9 +368,9 @@ class CloudMessagingStore extends MessagingStore {
         text.trim().length > 1500) {
       return false;
     }
-    unawaited(
-      _send(c, _chats.doc(id).collection('messages').doc().id, text.trim()),
-    );
+    final mid = _chats.doc(id).collection('messages').doc().id;
+    if (image != null) _pendingImages[mid] = image;
+    unawaited(_send(c, mid, text.trim(), extra));
     return true;
   }
 
@@ -371,11 +381,16 @@ class CloudMessagingStore extends MessagingStore {
     if (c != null &&
         !c.isBlocked &&
         _outbox[m.id]?.status == MessageStatus.failed) {
-      unawaited(_send(c, m.id, m.text));
+      unawaited(_send(c, m.id, m.text, m.extra));
     }
   }
 
-  Future<void> _send(Conversation c, String mid, String text) async {
+  Future<void> _send(
+    Conversation c,
+    String mid,
+    String text,
+    ChatFields extra,
+  ) async {
     final ref = _chats.doc(c.id);
     final members =
         _meta[c.id]?['members'] ?? [currentUserId, c.participant.id];
@@ -387,6 +402,7 @@ class CloudMessagingStore extends MessagingStore {
       text: text,
       sentAt: now,
       status: status,
+      extra: extra,
     );
     _outbox[mid] = pending(MessageStatus.sending);
     notifyListeners();
@@ -404,9 +420,14 @@ class CloudMessagingStore extends MessagingStore {
       'buyerCount': FieldValue.increment(members[0] == currentUserId ? 1 : 0),
       'sellerCount': FieldValue.increment(members[1] == currentUserId ? 1 : 0),
     }, SetOptions(merge: true));
-    batch.set(ref.collection('messages').doc(mid), message);
+    batch.set(ref.collection('messages').doc(mid), {...message, ...extra});
+    final bytes = _pendingImages[mid];
+    if (bytes != null) {
+      batch.set(ref.collection('photos').doc(mid), {'bytes': Blob(bytes)});
+    }
     try {
       await batch.commit().timeout(const Duration(seconds: 18));
+      _pendingImages.remove(mid);
       if (_outbox.containsKey(mid)) {
         if (_views.containsKey(c.id)) {
           _outbox[mid] = pending(MessageStatus.sent);
@@ -414,12 +435,79 @@ class CloudMessagingStore extends MessagingStore {
           _outbox.remove(mid);
         }
       }
-    } catch (_) {
+    } catch (error) {
+      // The first batch may have reached the server before a retry was rejected.
+      if (error is FirebaseException && _outbox.containsKey(mid)) {
+        try {
+          final existing = await ref
+              .collection('messages')
+              .doc(mid)
+              .get(const GetOptions(source: Source.server))
+              .timeout(const Duration(seconds: 4));
+          if (existing.data()?['sender'] == currentUserId) {
+            _pendingImages.remove(mid);
+            _outbox.remove(mid);
+          }
+        } catch (_) {
+          /* Keep the same ID and bytes for retry. */
+        }
+      }
       if (_outbox.containsKey(mid)) {
         _outbox[mid] = pending(MessageStatus.failed);
       }
     }
     notifyListeners();
+  }
+
+  DocumentReference<ChatFields> room(String id) => _chats.doc(id);
+  DocumentReference<ChatFields> message(String id, String key) =>
+      room(id).collection('messages').doc(key);
+  Future<void> signal(String id, ChatFields fields) async {
+    if (!publishedRoom(id) || conversationById(id)?.isBlocked != false) return;
+    try {
+      await room(id)
+          .collection('presence')
+          .doc(currentUserId)
+          .set(fields, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      /* Optional indicators must not break messaging when blocked. */
+    }
+  }
+
+  Future<void> change(ChatMessage m, {String? reaction, bool? pinned}) async {
+    final buyer = _meta[m.conversationId]!['members'][0] == currentUserId;
+    await message(m.conversationId, m.id)
+        .update({
+          'pinned': ?pinned,
+          (buyer ? 'buyerReact' : 'sellerReact'): ?reaction,
+        })
+        .timeout(const Duration(seconds: 12));
+  }
+
+  String? ownReaction(ChatMessage m) =>
+      m.extra[_meta[m.conversationId]?['members'][0] == currentUserId
+          ? 'buyerReact'
+          : 'sellerReact'];
+  Future<void> recall(ChatMessage m) async {
+    final parent = room(m.conversationId),
+        ref = message(m.conversationId, m.id);
+    await db.runTransaction<void>((tx) async {
+      final head = (await tx.get(parent)).data()!;
+      final old = (await tx.get(ref)).data()!;
+      if (old['recalled'] == true) return;
+      const tomb = 'Tin nhắn đã thu hồi';
+      tx.set(ref, {
+        'sender': currentUserId,
+        'at': old['at'],
+        'text': tomb,
+        'recalled': true,
+      });
+      if (head['messageId'] == m.id) tx.update(parent, {'text': tomb});
+      if (old['photo'] == true) {
+        tx.delete(parent.collection('photos').doc(m.id));
+      }
+    });
   }
 
   Future<bool> _write(Future<void> write) async {
@@ -432,7 +520,7 @@ class CloudMessagingStore extends MessagingStore {
     }
   }
 
-  Future<bool> _pref(String id, _Data fields) => _write(
+  Future<bool> _pref(String id, ChatFields fields) => _write(
     _me.collection('chatPrefs').doc(id).set(fields, SetOptions(merge: true)),
   );
   final _reading = <String>{};
@@ -447,7 +535,9 @@ class CloudMessagingStore extends MessagingStore {
       return;
     }
     final count = _incoming(id);
+    final stamp = _meta[id]?['at'];
     await _pref(id, {'seen': count});
+    if (stamp != null) unawaited(signal(id, {'seen': stamp}));
     _reading.remove(id);
     if (!_closed && _views.containsKey(id) && _incoming(id) > count) {
       notifyListeners();
