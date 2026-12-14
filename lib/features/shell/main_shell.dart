@@ -1,3 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
+
+import '../../../core/firebase/firebase_session.dart';
+import '../auth/presentation/login_screen.dart';
 import '../wanted/wanted.dart';
 import '../wanted/wanted_screens.dart';
 import '../deals/green.dart';
@@ -169,9 +173,34 @@ class _MainShellState extends State<MainShell> {
     ),
   ];
 
+  StreamSubscription? _suspension;
   @override
   void initState() {
     super.initState();
+    _suspension = FirebaseFirestore.instance
+        .collection('suspensions')
+        .doc(widget.uid)
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (doc) async {
+            if (!mounted ||
+                doc.metadata.isFromCache ||
+                doc.data()?['locked'] != true) {
+              return;
+            }
+            await FirebaseSession().signOut();
+            if (!mounted) return;
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+              (_) => false,
+            );
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Tài khoản đã bị tạm khóa.')),
+            );
+          },
+          onError: (Object error) =>
+              debugPrint('Không tải được trạng thái tài khoản.'),
+        );
     _marketplaceStore
       ..addListener(_scoreDeals)
       ..startDiscovery()
@@ -280,6 +309,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _suspension?.cancel();
     _needs?.cancel();
     _incoming?.cancel();
     _marketplaceStore.removeListener(_checkWanted);

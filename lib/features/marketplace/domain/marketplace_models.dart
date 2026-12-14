@@ -67,6 +67,7 @@ class Listing {
     required this.conditionDetail,
     this.cardColor,
     this.hold,
+    this.moderated = false,
     this.swapFor = '',
     this.loanPeriod = '',
     this.returnTerms = '',
@@ -104,7 +105,7 @@ class Listing {
         : url;
   }
 
-  final bool published;
+  final bool published, moderated;
   final bool featured;
   final ListingStatus status;
 
@@ -133,6 +134,7 @@ class Listing {
     id: id,
     title: title ?? this.title,
     hold: hold,
+    moderated: moderated,
     description: description ?? this.description,
     imageUrls: imageUrls ?? this.imageUrls,
     cardColor:
@@ -182,11 +184,13 @@ class Listing {
     ExchangeMode.borrow => 'Cho mượn',
   };
 
-  String get statusLabel => switch (status) {
-    ListingStatus.active => 'Đang hiển thị',
-    ListingStatus.hidden => 'Đã ẩn',
-    ListingStatus.sold => 'Đã bán / trao đổi',
-  };
+  String get statusLabel => moderated
+      ? "Bị ẩn bởi quản trị"
+      : switch (status) {
+          ListingStatus.active => 'Đang hiển thị',
+          ListingStatus.hidden => 'Đã ẩn',
+          ListingStatus.sold => 'Đã bán / trao đổi',
+        };
 }
 
 enum ListingSort { relevant, nearest, newest, priceLowToHigh, priceHighToLow }

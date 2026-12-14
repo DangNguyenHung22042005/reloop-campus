@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../features/account/application/account_store.dart';
@@ -50,6 +51,15 @@ class FirebaseSession {
   }
 
   Future<String> _load(User user) async {
+    final lock = await FirebaseFirestore.instance
+        .collection('suspensions')
+        .doc(user.uid)
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 15));
+    if (lock.data()?['locked'] == true) {
+      await signOut();
+      throw FirebaseAuthException(code: 'suspended');
+    }
     final repository = FirebaseAccountProfileRepository();
     await AccountStore.instance.load(
       user.uid,
@@ -66,6 +76,7 @@ class FirebaseSession {
       return 'Chưa hoàn tất được. Hãy thử lại.';
     }
     return switch (error.code) {
+      'suspended' => 'Tài khoản đã bị tạm khóa. Hãy liên hệ nhóm quản trị.',
       'invalid-email' => 'Nhập địa chỉ email hợp lệ.',
       'invalid-credential' ||
       'wrong-password' ||

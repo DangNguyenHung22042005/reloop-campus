@@ -221,8 +221,81 @@ async function verifyChat(seller,buyer,outsider,listing,track=()=>{}) {
     reports.push(review);
   }
   if(project==='demo-reloop-campus'){
-    await commit({firestore:{Authorization:'Bearer owner'}},writeDocument(role,{},[]));
-    for(const review of reports)await commit(outsider,review);
+    const root={firestore:{Authorization:'Bearer owner'}};
+    async function grant(...rights){
+      const w=writeDocument(role,{},[]);
+      for(const key of rights)w.update.fields[key]={booleanValue:true};
+      await commit(root,w);
+    }
+    function audit(kind,target,action,write){
+      const key=require('node:crypto').randomBytes(10).toString('hex');
+      write.update.fields.adminEvent={stringValue:key};
+      if(write.updateMask)write.updateMask.fieldPaths.push('adminEvent');
+      return [write,writeDocument('adminLog/'+key,{kind,target,action,actor:outsider.uid,reason:'Xác minh'},['at'])];
+    }
+    await commit(root,writeDocument('adminStats/overview',{},[]));
+    await readDocument('adminStats/overview',buyer,403);
+    const query=(collectionId,status=200)=>request(firestore+':runQuery',postJson({structuredQuery:{
+      from:[{collectionId,allDescendants:collectionId==='ownedListings'}],limit:3
+    }},outsider.firestore),status);
+    await grant('stats');
+    for(const name of ['users','reports','ownedListings','adminLog','publicProfiles','suspensions'])await query(name,403);
+    await commit(outsider,writeDocument('adminStats/overview',{},[]),403);
+    await readDocument('adminStats/overview',outsider);
+    await readDocument('reports/check-'+buyer.uid+'-listing',outsider,403);
+    await grant('reports');
+    await query('reports');
+    await readDocument('reports/check-'+buyer.uid+'-listing',outsider);
+    const reviews=reports.map(w=>audit('reports',w.update.name.split('/').pop(),'resolved',w));
+    await commit(outsider,reviews[0],403);
+    await grant('reports','review');
+    await commit(outsider,reviews[0][0],403);
+    for(const pair of reviews)await commit(outsider,pair);
+    const log=reviews[0][1].update.name.split('/').slice(-2).join('/');
+    await readDocument(log,outsider,403);
+    await grant('audit');
+    await readDocument(log,outsider);
+    await commit(outsider,reviews[0][1],403);
+    const item='users/'+seller.uid+'/ownedListings/'+listing;
+    function moderate(hide){
+      const w=writeDocument(item,{status:hide?'moderated':'active'},['updatedAt']);
+      w.update.fields.published={booleanValue:!hide};
+      w.updateMask={fieldPaths:['status','published']};
+      return audit('listings',item,hide?'hide':'restore',w);
+    }
+    await commit(outsider,moderate(true),403);
+    await grant('listings');
+    await query('ownedListings');
+    await commit(outsider,moderate(true)[0],403);
+    await commit(outsider,moderate(true));
+    await readDocument(item,buyer,403);
+    const restore=moderate(false);
+    await commit(seller,restore,403);
+    await commit(outsider,restore);
+    function lock(locked){
+      const w=writeDocument('suspensions/'+seller.uid,{},[]);
+      w.update.fields.locked={booleanValue:locked};
+      return audit('accounts',seller.uid,locked?'lock':'unlock',w);
+    }
+    await commit(outsider,lock(true),403);
+    await grant('accounts');
+    await query('publicProfiles');
+    await query('suspensions');
+    await query('users',403);
+    await commit(outsider,lock(true)[0],403);
+    const bad=lock(true);
+    bad[1].update.fields.reason.stringValue='   ';
+    await commit(outsider,bad,403);
+    await commit(outsider,lock(true));
+    await readDocument(item,seller,403);
+    await readDocument('suspensions/'+seller.uid,seller);
+    const blockedWrite=writeDocument('reports/suspension-check',{reporterId:seller.uid,targetType:'listing',targetId:listing,status:'pending',reason:'other',details:'test'},['createdAt']);
+    await commit(seller,blockedWrite,403);
+    await commit(seller,lock(false),403);
+    await commit(outsider,lock(false));
+    await commit(seller,blockedWrite);
+    await readDocument(item,seller);
+    console.log('PASS V3.9 roles, report decision, audit, moderation, suspension and restoration');
     await readDocument(first,outsider,403);
   }
   console.log('PASS report queue, privacy, privileged review limited to emulator');
