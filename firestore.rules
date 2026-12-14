@@ -419,6 +419,60 @@ service cloud.firestore {
         && request.resource.data.event == event && getAfter(dealPath(id)).data == request.resource.data;
     }
   }
+  // Private aggregate. A positive delta needs a new, immutable deal receipt.
+  function greenPath(uid) {
+    return /databases/$(database)/documents/green/$(uid);
+  }
+  function boardPath(key) {
+    return /databases/$(database)/documents/greenBoard/$(key);
+  }
+  function award(d,uid) {
+    return !(uid in d.members) ? 0
+      : d.state == 'returned' && d.mode == 'borrow' && d.members[1] == uid ? 15
+      : d.state != 'completed' ? 0
+      : d.mode == 'sell' ? 10 : d.mode == 'swap' ? 15
+      : d.mode == 'giveAway' && d.members[1] == uid ? 25 : 0;
+  }
+  function boardMatches(g,key,row) {
+    return g.entry == key && row.keys().hasOnly(['points','label'])
+      && row.points is int && row.points == g.points && row.label == g.label;
+  }
+  match /green/{uid} {
+    allow get: if owns(uid);
+    function earned(g,prev) {
+      let receipt = /databases/$(database)/documents/green/$(uid)/receipts/$(g.last);
+      let delta = award(get(dealPath(g.last)).data,uid);
+      return delta > 0 && g.points == prev.points + delta
+        && !exists(receipt) && getAfter(receipt).data.points == delta;
+    }
+    function validGreen(g,prev) {
+      return g.keys().hasOnly(['points','last','entry','label'])
+        && g.points is int && g.label is string && g.label.size() <= 40
+        && (g.points == prev.points && g.last == prev.last || g.last.matches('[a-zA-Z0-9]{20}') && earned(g,prev))
+        && (prev.entry == '' || prev.entry == g.entry || !existsAfter(boardPath(prev.entry)))
+        && (g.entry == '' ? g.label == ''
+          : g.entry.matches('[a-zA-Z0-9]{20}') && (prev.entry == g.entry || !exists(boardPath(g.entry)))
+          && boardMatches(g,g.entry,getAfter(boardPath(g.entry)).data));
+    }
+    allow create: if owns(uid) && validGreen(request.resource.data,{'points':0,'last':'','entry':''});
+    allow update: if owns(uid) && validGreen(request.resource.data,resource.data);
+    match /receipts/{deal} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && deal.matches('[a-zA-Z0-9]{20}')
+        && request.resource.data.keys().hasOnly(['points'])
+        && getAfter(greenPath(uid)).data.last == deal
+        && request.resource.data.points == award(get(dealPath(deal)).data,uid)
+        && request.resource.data.points > 0;
+    }
+  }
+  match /greenBoard/{key} {
+    allow read: if request.auth != null;
+    allow create: if request.auth != null && boardMatches(getAfter(greenPath(request.auth.uid)).data,key,request.resource.data);
+    allow update: if request.auth != null && get(greenPath(request.auth.uid)).data.entry == key
+      && boardMatches(getAfter(greenPath(request.auth.uid)).data,key,request.resource.data);
+    allow delete: if request.auth != null && get(greenPath(request.auth.uid)).data.entry == key
+      && getAfter(greenPath(request.auth.uid)).data.entry != key;
+  }
   match /moderators/{uid} {
     allow get: if owns(uid);
   }

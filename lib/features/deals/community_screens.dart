@@ -388,6 +388,8 @@ class _GreenJourneyState extends State<GreenJourney> {
       [
         _load(stream, (rows) {
           final impact = Impact(rows), count = impact.items.length;
+          final green = GreenProgress(repo.uid, rows);
+          final today = DateTime.now();
           final weeks = impact.weeks(month),
               current = impact.month(month).items;
           final before = impact
@@ -428,7 +430,7 @@ class _GreenJourneyState extends State<GreenJourney> {
                 _hero(
                   'THÁNG ${month.month}',
                   '${current.length} món dùng lại',
-                  'Tháng trước có $before món.',
+                  'Tháng trước có $before món. Tháng này tích lũy ${green.monthPoints(month)} điểm xanh.',
                   'graph',
                 ),
                 Container(
@@ -476,7 +478,7 @@ class _GreenJourneyState extends State<GreenJourney> {
                 for (final d in current)
                   _Tile(
                     d.title,
-                    dateLabel(d.date('at')!),
+                    "${dateLabel(d.date('at')!)} · +${GreenProgress.award(repo.uid, d)} điểm",
                     image: d.data['image'],
                     tap: () => openDeal(context, repo, d.id),
                   ),
@@ -509,6 +511,29 @@ class _GreenJourneyState extends State<GreenJourney> {
                   tap: () => _go(context, DealHistory(repo: repo)),
                 ),
               ] else ...[
+                _GreenCard(green),
+                _Tile(
+                  'Bảng xếp hạng',
+                  'Tự nguyện · Có thể ẩn danh',
+                  color: AppColors.lavender,
+                  icon: Icons.workspace_premium,
+                  tap: () => _go(
+                    context,
+                    GreenRanking(GreenBoard(repo.uid, repo.db), repo),
+                  ),
+                ),
+                _Tile(
+                  'Chia sẻ hành trình',
+                  'Tạo poster không kèm thông tin cá nhân',
+                  color: AppColors.mint,
+                  icon: Icons.eco,
+                  tap: () => _go(context, GreenPoster(green, count)),
+                ),
+                _Challenge(
+                  today,
+                  green.monthPoints(today),
+                  impact.month(today).items.length,
+                ),
                 _hero(
                   'TÁC ĐỘNG CỦA BẠN',
                   '$count món dùng lại',

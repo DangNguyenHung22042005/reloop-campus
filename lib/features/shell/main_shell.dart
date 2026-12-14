@@ -1,3 +1,4 @@
+import '../deals/green.dart';
 import '../deals/deal_repository.dart';
 import '../deals/deal_screens.dart';
 
@@ -60,9 +61,21 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
+  int _greenTotal = 0;
+  Future<void> _syncGreen(GreenProgress progress) async {
+    if (progress.points <= _greenTotal) return;
+    _greenTotal = progress.points;
+    try {
+      await GreenBoard(widget.uid, deals.db).reconcile(progress);
+    } catch (_) {
+      _greenTotal = 0; // Retry on reconnect or from the ranking screen.
+    }
+  }
+
   void _changed(List<Deal> rows) {
     if (!mounted) return;
     _latestDeals = rows;
+    unawaited(_syncGreen(GreenProgress(widget.uid, rows)));
     _scoreDeals();
     final account = AccountStore.instance;
     Deal? latest;
