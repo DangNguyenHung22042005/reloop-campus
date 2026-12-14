@@ -175,3 +175,10 @@ Tọa độ tham chiếu từ [© OpenStreetMap contributors](https://www.openst
 - Ghi phòng, tin và ảnh cùng batch. Thử lại dùng cùng mid. Thu hồi bằng transaction giữ mốc thời gian và mã, cập nhật dòng xem trước nếu tin cuối. Tin trả lời tham chiếu mã gốc, không sao chép nội dung. Chặn ngăn gửi, tương tác, đọc ảnh và trạng thái mới. Lịch sử chữ cũ vẫn thuộc hai thành viên.
 - Gõ và đã xem nằm ở presence/{uid} trong phòng. Tín hiệu gõ hết hiệu lực sau 6 giây trên giao diện. Tin ghim dùng truy vấn pinned. Lịch sử hiển thị từng 30 tin. Khi tìm kiếm, ứng dụng đọc toàn bộ tin của phòng rồi lọc trên máy, phù hợp quy mô đồ án. Ảnh tách riêng nên truy vấn chữ không tải toàn bộ dữ liệu ảnh.
 - Dùng nút + để gửi ảnh, gợi ý điểm VKU hoặc gửi thẻ đề nghị chung. Chỉ cập nhật trạng thái từ màn giao dịch. Thử hai máy với tin mới, ngắt mạng, gửi lại, thu hồi ảnh cũ, trả lời và chặn. Tài khoản C không được đọc phòng, tin, trạng thái hoặc ảnh.
+
+## V3.8 · Tin cần tìm
+
+- wanted/{id} lưu nhu cầu công khai cho tài khoản đã đăng nhập. Chỉ chủ tin được sửa, gia hạn tin hết hạn, đánh dấu đã tìm được hoặc đóng. Hạn là đầu ngày kế tiếp theo giờ máy tạo tin, lưu Timestamp. Ngân sách 0 nghĩa là thỏa thuận khi mua. Các hình thức khác luôn ghi 0.
+- wantedSuggestions/{want}_{seller}_{listing} chỉ hai bên được đọc. Rules kiểm tra chủ món, chặn, danh mục, hình thức, ngân sách, trạng thái và hạn trên máy chủ. Mỗi lần sửa tăng rev, đề xuất cũ không còn hiện và có thể gửi lại. Dùng truy vấn đơn trường theo owner, status, recipient hoặc seller.
+- Ứng dụng khớp danh sách món đang hoạt động với tên nhu cầu tiếng Việt không dấu sau khi bỏ từ phổ biến. Cần trùng hai từ nếu tên còn ít nhất hai từ, hoặc một từ khi chỉ còn một. Giới thiệu trực tiếp không cần trùng tên. Thông báo tính từ dữ liệu hiện tại, theo tùy chọn gợi ý, chưa có push hay hộp thư lưu thông báo cũ.
+- Thử hai máy. A vào Khám phá → Tin cần tìm, tạo nhu cầu mua đèn. B mở nhu cầu và giới thiệu đèn đang bán trong ngân sách. A vào Thông báo hoặc Của tôi, chọn món, gửi đề nghị V2.6. Đánh dấu đã tìm được là thao tác riêng, không tự hoàn tất giao dịch. Kiểm tra B không gửi thêm khi A đóng tin.

@@ -1,3 +1,5 @@
+import '../wanted/wanted.dart';
+import '../wanted/wanted_screens.dart';
 import '../deals/green.dart';
 import '../deals/deal_repository.dart';
 import '../deals/deal_screens.dart';
@@ -174,6 +176,16 @@ class _MainShellState extends State<MainShell> {
       ..addListener(_scoreDeals)
       ..startDiscovery()
       ..requireCatalog();
+    final wanted = WantedStore(widget.uid);
+    _needs = wanted.watch(mine: true).listen((rows) {
+      _requests = rows;
+      _checkWanted();
+    }, onError: (Object e) => debugPrint('Wanted: $e'));
+    _incoming = wanted.offers(true).listen((rows) {
+      _suggestions = rows;
+      _checkWanted();
+    }, onError: (Object e) => debugPrint('Suggestions: $e'));
+    _marketplaceStore.addListener(_checkWanted);
     _updates = deals.inbox().listen(
       _changed,
       onError: (Object error) => debugPrint("Deal updates: $error"),
@@ -184,6 +196,61 @@ class _MainShellState extends State<MainShell> {
         if (mounted) _marketplaceStore.followOwnedListings();
       }),
     );
+  }
+
+  StreamSubscription<List<Want>>? _needs;
+  StreamSubscription<List<RowData>>? _incoming;
+  List<Want> _requests = [];
+  List<RowData> _suggestions = [];
+  final _since = DateTime.now();
+  final _shown = <String>{};
+  void _checkWanted() {
+    if (!mounted ||
+        !(AccountStore.instance.extraNotifications['suggestions'] ?? true)) {
+      return;
+    }
+    final items = _marketplaceStore.listings;
+    for (final w in _requests.where((w) => w.active)) {
+      final sent = proposed(w, _suggestions);
+      for (final l in items) {
+        if (!w.accepts(l)) continue;
+        final key = itemKey(l);
+        final manual = sent.contains(key);
+        if (manual) {
+          final row = _suggestions.firstWhere(
+            (o) =>
+                o['want'] == w.id &&
+                o['listing'] == l.id &&
+                o['seller'] == l.seller.id,
+          );
+          if (row['at'] == null || !row['at'].toDate().isAfter(_since)) {
+            continue;
+          }
+        } else if (!l.createdAt.isAfter(_since) || !w.matches(l)) {
+          continue;
+        }
+        if (!_shown.add('${w.id}/${w.rev}/$key/$manual')) continue;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !w.active) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                manual
+                    ? 'Có người giới thiệu ${l.title}'
+                    : 'Có món phù hợp với ${w.title}',
+              ),
+              action: SnackBarAction(
+                label: 'Xem',
+                onPressed: () {
+                  if (mounted) openWantedDetail(context, _marketplaceStore, w);
+                },
+              ),
+            ),
+          );
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }
+    }
   }
 
   void _showNotice() {
@@ -208,6 +275,9 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _needs?.cancel();
+    _incoming?.cancel();
+    _marketplaceStore.removeListener(_checkWanted);
     _updates?.cancel();
     _messagingStore.notices.removeListener(_showNotice);
     _marketplaceStore.dispose();

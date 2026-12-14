@@ -282,6 +282,45 @@ async function verifyDeals(seller,b,c,template,track=()=>{}) {
  function modeLabel(d){return d.data.mode.stringValue;}
  const schedule=()=>({place:str('Thư viện'),meeting:time(2)});
  await publish('sell');
+ if(firestore.startsWith('http://127.0.0.1:8080/')){
+  const id=random(), path='wanted/'+id;
+  const w=writeDocument(path,{owner:b.uid,title:'Đèn',details:'',mode:'sell',category:'Nội thất',place:'Khu C · VKU',status:'open'},['createdAt','at']);
+  const d=w.update.fields;
+  Object.assign(d,{rev:num(1),point:campus(),expires:time(-1),budget:num(90000)});
+  await commit(b,w,403);
+  d.expires=time(24);
+  await commit(c,w,403);
+  await commit(b,w);
+  const p='wantedSuggestions/'+id+'_'+seller.uid+'_'+listing;
+  const suggestion=writeDocument(p,{want:id,recipient:b.uid,seller:seller.uid,listing},['at']);
+  const a=suggestion.update.fields;
+  a.rev=num(1);
+  await commit(seller,suggestion,403);
+  w.updateTransforms.shift();
+  d.createdAt=(await read(path,b)).createdAt;
+  d.rev=num(2);d.budget=num(100000);
+  await commit(c,w,403);
+  await commit(b,w);
+  await commit(seller,suggestion,403);
+  a.rev=num(2);
+  await commit(c,suggestion,403);
+  await commit(seller,suggestion);
+  await commit(seller,suggestion,403);
+  await readDocument(p,b);
+  await readDocument(p,c,403);
+  d.rev=num(3);d.status=str('found');
+  await commit(b,w);
+  a.rev=num(3);
+  await commit(seller,suggestion,403);
+  d.rev=num(4);d.status=str('open');
+  await commit(b,w,403);
+  const aged=structuredClone(w);
+  aged.update.fields.expires=time(-1);
+  await request(firestore+':commit',postJson({writes:[aged]},{Authorization:'Bearer owner'}));
+  a.rev=num(4);
+  await commit(seller,suggestion,403);
+  console.log('PASS V3.8 wanted ownership, budget, revision, privacy, duplicate, found and expired');
+ }
  const x=await start(b,'sell'),y=await start(c,'sell');
  // Start a new chat with a photo, then reference a valid deal and reject the other buyer's deal.
  const room='chats/'+[listing,b.uid,seller.uid].join('_');
