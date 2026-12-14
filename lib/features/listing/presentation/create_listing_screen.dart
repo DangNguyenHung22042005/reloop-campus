@@ -1,3 +1,6 @@
+import '../application/listing_ai.dart';
+import '../../marketplace/data/cover_palette.dart';
+import 'listing_ai_review.dart';
 import '../../campus/campus_point.dart';
 import '../../campus/campus_map.dart';
 import '../../../core/theme/appearance.dart';
@@ -23,10 +26,12 @@ class CreateListingScreen extends StatefulWidget {
     super.key,
     required this.store,
     this.listingToEdit,
+    this.analyze = analyzeListingPhoto,
   });
 
   final MarketplaceStore store;
   final Listing? listingToEdit;
+  final Future<PhotoIdeas> Function(String) analyze;
 
   @override
   State<CreateListingScreen> createState() => _CreateListingScreenState();
@@ -41,6 +46,114 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   final _priceController = TextEditingController();
   final _descriptionController = TextEditingController();
   int _step = 0;
+  String? _tonePath;
+  CoverTone? _tone;
+  bool _categoryChosen = false;
+  bool _conditionChosen = false;
+  bool _assisted = false;
+  bool _picking = false;
+  String? get _cardColor =>
+      _tonePath == _draft.imagePaths.firstOrNull ? _tone?.hex : null;
+
+  Future<void> _assist() async {
+    if (_picking) return;
+    _picking = true;
+    FocusScope.of(context).unfocus();
+    try {
+      final existing = _draft.imagePaths.firstOrNull;
+      String? source = existing;
+      if (source == null || source.startsWith('http')) {
+        if (_draft.imagePaths.length >= 5) {
+          _message('Hãy chọn một ảnh bìa từ máy ở bước Quản lý ảnh.');
+          return;
+        }
+        final option = await showModalBottomSheet<int>(
+          context: context,
+          showDragHandle: true,
+          builder: (c) => SafeArea(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 22),
+                    child: Text(
+                      'AI phân tích trên thiết bị. Ảnh chỉ được thêm vào tin khi bạn áp dụng. Nếu đã có bìa, ảnh mới sẽ được thêm ở cuối.',
+                    ),
+                  ),
+                  for (final (i, icon, label) in [
+                    (0, Icons.photo_library_outlined, 'Chọn ảnh từ máy'),
+                    (1, Icons.camera_alt_outlined, 'Chụp ảnh món đồ'),
+                    (2, Icons.science_outlined, 'Thử ảnh đèn bàn'),
+                  ])
+                    ListTile(
+                      leading: Icon(icon),
+                      title: Text(label),
+                      onTap: () => Navigator.pop(c, i),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+        if (!mounted || option == null) return;
+        source = option == 2
+            ? _demoImage
+            : (await _picker.pickImage(
+                source: option == 0 ? ImageSource.gallery : ImageSource.camera,
+                maxWidth: 2160,
+                maxHeight: 2160,
+                requestFullMetadata: false,
+              ))?.path;
+      }
+      if (!mounted || source == null) return;
+      final path = source;
+      final beforeTitle = _titleController.text,
+          beforeBody = _descriptionController.text;
+      final result = await Navigator.push<ListingEdits>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ListingAiReview(
+            path: path,
+            analyze: widget.analyze,
+            title: beforeTitle,
+            description: beforeBody,
+            category: _draft.category,
+            protectCategory: _isEditing || _categoryChosen,
+            existingTone: _cardColor ?? widget.listingToEdit?.cardColor,
+            isCover: existing == null || existing == path,
+          ),
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() {
+        if (!_draft.imagePaths.contains(path)) _draft.imagePaths.add(path);
+        if (_titleController.text == beforeTitle) {
+          _titleController.text = result.title;
+        }
+        if (_descriptionController.text == beforeBody) {
+          _descriptionController.text = result.description;
+        }
+        _draft.title = _titleController.text.trim();
+        _draft.description = _descriptionController.text.trim();
+        _draft.category = result.category;
+        _categoryChosen = true;
+        _assisted = true;
+        if (result.tone != null) {
+          _tonePath = path;
+          _tone = result.tone;
+        }
+      });
+      _message('Đã cập nhật bản nháp. Hãy kiểm tra lại trước khi đăng.');
+    } catch (_) {
+      if (mounted) {
+        _message('Không mở được ảnh. Bạn vẫn có thể nhập tin thủ công.');
+      }
+    } finally {
+      _picking = false;
+    }
+  }
+
   Listing? _publishedListing;
   bool _saving = false;
   static String _newId() =>
@@ -59,6 +172,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     super.initState();
     final listing = widget.listingToEdit;
     if (listing == null) return;
+    _conditionChosen = true;
     _draft.loadFrom(listing);
     _titleController.text = listing.title;
     _priceController.text = listing.price?.toString() ?? '';
@@ -122,6 +236,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         ..title = _titleController.text.trim()
         ..description = _descriptionController.text.trim()
         ..price = _draft.needsPrice ? int.tryParse(priceText) : null;
+    }
+    if ((_step == 1 || _step == 3) && _assisted && !_conditionChosen) {
+      setState(() => _step = 1);
+      _message('Bạn hãy tự chọn tình trạng thực tế của món đồ.');
+      return;
     }
     if (_step == 4 && _draft.availability.isEmpty) {
       _message('Hãy chọn ít nhất một khung giờ có thể gặp.');
@@ -215,17 +334,20 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   Listing _buildListing() {
     final conditionDetail = ListingConditionDetail(
-      functionality: _draft.condition == ItemCondition.used
-          ? 'Hoạt động ổn định'
-          : 'Hoạt động bình thường',
+      functionality:
+          widget.listingToEdit?.conditionDetail.functionality ??
+          'Hỏi người đăng để kiểm tra chức năng',
       appearance: _draft.conditionLabel,
       accessories: 'Theo mô tả của người đăng',
-      cleanliness: 'Đã vệ sinh trước khi đăng',
+      cleanliness:
+          widget.listingToEdit?.conditionDetail.cleanliness ??
+          'Chưa cung cấp thông tin vệ sinh',
       score: _draft.condition == ItemCondition.newItem ? 5 : 4,
     );
     final existing = widget.listingToEdit;
     if (existing != null) {
       return existing.copyWith(
+        cardColor: _cardColor,
         title: _draft.title,
         description: _draft.description,
         imageUrls: List.unmodifiable(_draft.imagePaths),
@@ -249,6 +371,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     }
     return Listing(
       id: _draftListingId,
+      cardColor: _cardColor,
       title: _draft.title,
       description: _draft.description,
       imageUrls: List.unmodifiable(_draft.imagePaths),
@@ -321,6 +444,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     _createdAt = null;
     _retry = false;
     _draft.reset();
+    _tonePath = null;
+    _tone = null;
+    _categoryChosen = false;
+    _conditionChosen = false;
+    _assisted = false;
     _titleController.clear();
     _priceController.clear();
     _descriptionController.clear();
@@ -426,17 +554,26 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     ),
     2 => _CategoryStep(
       value: _draft.category,
-      onChanged: (value) => setState(() => _draft.category = value),
+      onChanged: (value) => setState(() {
+        _draft.category = value;
+        _categoryChosen = true;
+      }),
     ),
     3 => _PhotosStep(
+      assist: _assist,
       paths: _draft.imagePaths,
       onMove: (a, b) => setState(() => _draft.movePhoto(a, b)),
       onAdd: _showImageSource,
       onRemove: (index) => setState(() => _draft.imagePaths.removeAt(index)),
     ),
     1 => _DetailsStep(
+      assist: _assist,
       draft: _draft,
-      onCondition: (value) => setState(() => _draft.condition = value),
+      showCondition: !_assisted || _conditionChosen,
+      onCondition: (value) => setState(() {
+        _draft.condition = value;
+        _conditionChosen = true;
+      }),
       mode: _draft.mode,
       titleController: _titleController,
       priceController: _priceController,
@@ -749,7 +886,9 @@ class _CategoryStep extends StatelessWidget {
 }
 
 class _PhotosStep extends StatelessWidget {
+  final VoidCallback assist;
   const _PhotosStep({
+    required this.assist,
     required this.paths,
     required this.onMove,
     required this.onAdd,
@@ -772,6 +911,12 @@ class _PhotosStep extends StatelessWidget {
         style: TextStyle(fontSize: 12, color: context.palette.onSurfaceVariant),
       ),
       const SizedBox(height: 20),
+      if (paths.isNotEmpty && !paths.first.startsWith('http'))
+        TextButton.icon(
+          onPressed: assist,
+          icon: const Icon(Icons.auto_awesome),
+          label: const Text('Gợi ý từ ảnh bìa'),
+        ),
       if (paths.isEmpty)
         _UploadBox(onTap: onAdd)
       else ...[
@@ -1032,9 +1177,13 @@ class _Tip extends StatelessWidget {
 class _DetailsStep extends StatelessWidget {
   final CreateListingDraft draft;
   final ValueChanged<ItemCondition> onCondition;
+  final bool showCondition;
+  final VoidCallback assist;
   const _DetailsStep({
+    required this.assist,
     required this.draft,
     required this.onCondition,
+    required this.showCondition,
     required this.mode,
     required this.titleController,
     required this.priceController,
@@ -1050,6 +1199,24 @@ class _DetailsStep extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
     children: [
+      Card(
+        color: context.panel(AppColors.lavender),
+        margin: const EdgeInsets.only(bottom: 14),
+        child: ListTile(
+          onTap: assist,
+          leading: const Icon(Icons.auto_awesome_rounded),
+          title: const Text(
+            'Gợi ý bằng AI',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          subtitle: Text(
+            draft.imagePaths.isEmpty
+                ? 'Chọn ảnh · Xử lý trên máy'
+                : 'Dùng ảnh bìa từ máy · Duyệt trước khi áp dụng',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+        ),
+      ),
       const _FieldLabel('TIÊU ĐỀ'),
       TextField(
         controller: titleController,
@@ -1087,7 +1254,7 @@ class _DetailsStep extends StatelessWidget {
                   'Đã qua sử dụng',
                 ][condition.index],
               ),
-              selected: condition == draft.condition,
+              selected: showCondition && condition == draft.condition,
               onSelected: (_) => onCondition(condition),
             ),
         ],
